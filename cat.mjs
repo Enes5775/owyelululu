@@ -4,6 +4,38 @@ const fur = '#d99860';
 const cream = '#ffe2bb';
 const stripe = '#b9774c';
 
+function createEnvelope() {
+  const envelope = new THREE.Group();
+  envelope.position.set(0, .209, .082);
+  envelope.rotation.set(-.32, 0, -.12);
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(.222, .144, .016),
+    new THREE.MeshStandardMaterial({color:'#ffe8d2', roughness:.88, emissive:'#7d5647', emissiveIntensity:.24}));
+  paper.castShadow = true;
+  envelope.add(paper);
+
+  const flap = new THREE.Shape();
+  flap.moveTo(-.105, .066);
+  flap.lineTo(0, -.025);
+  flap.lineTo(.105, .066);
+  flap.closePath();
+  const fold = new THREE.Mesh(new THREE.ShapeGeometry(flap),
+    new THREE.MeshStandardMaterial({color:'#edb6b8', roughness:.91, emissive:'#744650', emissiveIntensity:.22}));
+  fold.position.z = .009;
+  envelope.add(fold);
+
+  const heart = new THREE.Shape();
+  heart.moveTo(0, -.022);
+  heart.bezierCurveTo(-.011, -.013, -.031, .004, -.025, .016);
+  heart.bezierCurveTo(-.019, .029, -.006, .022, 0, .013);
+  heart.bezierCurveTo(.006, .022, .019, .029, .025, .016);
+  heart.bezierCurveTo(.031, .004, .011, -.013, 0, -.022);
+  const seal = new THREE.Mesh(new THREE.ShapeGeometry(heart, 5),
+    new THREE.MeshStandardMaterial({color:'#ac516e', roughness:.72, emissive:'#8a3f56', emissiveIntensity:.25}));
+  seal.position.set(0, -.013, .010);
+  envelope.add(seal);
+  return envelope;
+}
+
 export function createCat() {
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -38,11 +70,13 @@ export function createCat() {
   oval(head, fur, [0, 0, 0], [.32, .275, .265]);
   oval(head, cream, [0, -.048, .105], [.189, .107, .098]);
   const eyes = [];
+  const ears = [];
   for (const sign of [-1, 1]) {
     const ear = new THREE.Group();
     ear.position.set(sign * .103, .103, -.014);
     ear.rotation.z = -sign * .32;
     head.add(ear);
+    ears.push(ear);
     const outer = new THREE.Mesh(new THREE.ConeGeometry(.065, .143, 4),
       new THREE.MeshStandardMaterial({color: fur, flatShading: true}));
     outer.position.y = .037;
@@ -74,23 +108,72 @@ export function createCat() {
   oval(tail, stripe, [0, .221, -.124], [.072, .092, .068]).rotation.x = -.55;
 
   let gait = 0;
-  function animate(dt, time, walking, resting, happy, eating=false, petting=0) {
-    gait += dt * (walking ? 16 : 4);
-    body.position.y = walking ? Math.abs(Math.sin(gait)) * .025 : Math.sin(time * 2.2) * .008;
-    body.scale.y = THREE.MathUtils.lerp(body.scale.y, resting ? .73 : 1, Math.min(1, dt * 6));
+  let stride = 0;
+  let tailSwing = .24;
+  let leap = 0;
+  let delivery = false;
+  let envelope;
+  const poseBounds = new THREE.Box3();
+  const catOrigin = new THREE.Vector3();
+  function animate(dt, time, walking, resting, happy, eating=false, petting=0, pose='head', play='', grounded=true) {
+    const damp = (value,target,speed) => THREE.MathUtils.damp(value,target,speed,dt);
+    stride = damp(stride,walking ? 1 : 0,10);
+    gait += dt * (8 + stride * 8);
+    const belly = pose === 'belly' ? petting : 0;
+    leap = damp(leap,play === 'pounce' ? Math.pow(Math.max(0,Math.sin(time*8)),1.5) : 0,18);
+    body.rotation.z = damp(body.rotation.z,belly * 2.85,10);
+    const roll=body.rotation.z;
+    body.position.x=.16*Math.sin(roll);
+    body.position.y = stride * (1-Math.cos(2*gait)) * .012 + Math.sin(time*2.2)*.005 +
+      leap*.16 + .24*(1-Math.cos(roll));
+    body.rotation.x = damp(body.rotation.x,play==='watch' ? .13 : -leap*.24,12);
+    body.scale.y = damp(body.scale.y,resting ? .73 : 1,6);
     for (const [index, foot] of feet.entries()) {
       const phase = index === 0 || index === 3 ? 0 : Math.PI;
-      const target = walking ? Math.sin(gait + phase) * .55 : 0;
-      foot.rotation.x = THREE.MathUtils.lerp(foot.rotation.x, target, Math.min(1, dt * 16));
+      const target = stride*Math.sin(gait+phase)*.56 + belly*(index%2 ? .68 : -.58) - leap*.62;
+      foot.rotation.x = damp(foot.rotation.x,target,19);
     }
-    tail.rotation.z = Math.sin(time * 2.6) * (happy ? .48 : .24);
-    head.rotation.z = Math.sin(time * 2) * (happy ? .13 : .028) + petting*.16;
-    head.rotation.x = eating ? .58 + Math.sin(time*10)*.095 : resting ? .13 : -petting*.23;
-    const blink = time % 4.3;
-    const openness = .13 + .87 * Math.min(1, Math.abs(blink - .14) / .13);
-    for (const eye of eyes) eye.scale.y = resting || happy ? .22 : openness;
+    tailSwing = damp(tailSwing,happy || play ? .43 : .21,5);
+    tail.rotation.z = Math.sin(time*2.6)*tailSwing;
+    tail.rotation.x = damp(tail.rotation.x,resting ? .42 : -stride*.13,8);
+    head.rotation.z = damp(head.rotation.z,Math.sin(time*2)*(happy ? .1 : .03)+petting*.13,9);
+    const headTilt=delivery ? -.2 + Math.sin(time*2)*.035 : eating ? .54+Math.sin(time*10)*.075 : resting ? .13 :
+      play==='watch' ? .22 : belly*.22-petting*(pose==='chin' ? .59 : .18);
+    head.rotation.x = damp(head.rotation.x,headTilt,11);
+    if (delivery) {
+      envelope.rotation.x = -.32 + Math.sin(time*1.8)*.035;
+      envelope.rotation.z = -.12 + Math.sin(time*2.1)*.028;
+    }
+    for (const [index,ear] of ears.entries()) {
+      const sign=index ? 1 : -1;
+      ear.rotation.z=-sign*.32 + Math.sin(time*3+index)*.035 + sign*petting*.16;
+    }
+    const blink = THREE.MathUtils.smoothstep(Math.abs(time % 4.3 - .14),0,.145);
+    for (const eye of eyes) eye.scale.y = damp(eye.scale.y,resting || happy ? .22 : .13+.87*blink,24);
+    if (grounded && roll > .004) {
+      const ground = group.getWorldPosition(catOrigin).y;
+      poseBounds.setFromObject(body,true);
+      body.position.y += Math.max(0,ground+.007-poseBounds.min.y);
+    }
   }
-  return {group, animate};
+  return {group, animate, setDelivery(active) {
+    if (delivery === active) return;
+    delivery = active;
+    if (delivery) {
+      envelope = createEnvelope();
+      head.add(envelope);
+    } else {
+      head.remove(envelope);
+      for (const part of envelope.children) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+      envelope = null;
+    }
+  }, petAnchor(pose, target) {
+    if (pose==='belly') return body.localToWorld(target.set(0,.127,0));
+    return head.localToWorld(target.set(0,pose==='chin' ? -.085 : .13,.09));
+  }};
 }
 
 const sounds = new Map();
@@ -169,14 +252,43 @@ async function playSample(kind,offset,length,gain,rate=1) {
   player.start(0,offset,Math.min(length,buffer.duration-offset));
 }
 export function doorSound(open) { return playSample('door',open?0:1.3,open?1.08:.98,open?.31:.26); }
+export function doorbellSound() {
+  if (audioContext?.state !== 'running' || soundVolume === 0) return;
+  const firstNote = audioContext.currentTime;
+  [659.25, 554.37].forEach((pitch, index) => {
+    const start = firstNote + index*.245;
+    const duration = index === 0 ? .47 : .58;
+    for (const [ratio, volume] of [[1,.115], [2.01,.022]]) {
+      const tone = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      tone.frequency.value = pitch*ratio;
+      envelope.gain.setValueAtTime(.0001,start);
+      envelope.gain.exponentialRampToValueAtTime(volume,start+.022);
+      envelope.gain.exponentialRampToValueAtTime(.0001,start+duration);
+      tone.connect(envelope).connect(master);
+      tone.onended = () => {
+        tone.disconnect();
+        envelope.disconnect();
+      };
+      tone.start(start);
+      tone.stop(start+duration);
+    }
+  });
+}
 export function footstep(onRug=false) {
   lastStep=nextVariant(6,lastStep);
   const level=(onRug ? .25 : .39) + Math.random()*.07;
   return playSample('step',lastStep*.34,.24,level,onRug?.95:.98+Math.random()*.05);
 }
+const purrVariants = {
+  pet: [0, 3, 4, 7, 8],
+  rest: [1, 4, 5, 6],
+  meal: [2, 3, 6, 8],
+  greet: [0, 2, 5, 7],
+};
 export function purr(situation='pet',distance=0) {
-  const wanted = situation==='rest' ? 1 : situation==='meal' ? 2 : 0;
-  lastPurr = wanted===lastPurr ? nextVariant(3,lastPurr) : wanted;
+  const choices = purrVariants[situation] ?? purrVariants.pet;
+  lastPurr = choices[nextVariant(choices.length, choices.indexOf(lastPurr))];
   const level = situation==='greet' ? .28 : .53;
   return playSample('purr',lastPurr*5,4.5,level/(1+distance*.45));
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {block} from './house.mjs';
+import {registerImportedModels, importedFurniture} from './kenney.mjs';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 let linenTexture;
@@ -114,6 +115,28 @@ export const categories = {
 };
 
 const handcraftedModels = [
+  ['lavanta-gece-lambasi','Lavanta yapraklı gece lambası','c .096 .108 .036 0 .018 0 w|b .023 .25 .026 0 .145 0 g|o .091 .067 .077 0 .27 0 l|o .048 .041 .046 0 .245 .038 y|o .051 .018 .026 -.03 .13 .01 g .4'],
+  ['duvar-bal-petegi','Bal peteği duvar apliği','b .27 .27 .052 0 .135 .026 w|o .092 .092 .044 0 .135 .062 y|o .041 .041 .024 -.071 .19 .081 p|o .038 .038 .024 .071 .08 .081 c'],
+  ['tarcin-masa-lambasi','Tarçın şapkalı çalışma lambası','c .095 .125 .033 0 .017 0 w|c .021 .024 .31 0 .17 0 d|c .087 .152 .13 0 .36 0 r|o .101 .025 .10 0 .29 0 y'],
+  ['duvar-kavisli-bahce','Kemerli duvar bitkiliği','b .48 .058 .19 0 .056 .10 w|r .22 .018 0 .18 .034 l|c .061 .044 .105 -.108 .132 .11 p|c .064 .046 .114 .10 .138 .11 c|o .035 .095 .04 -.12 .218 .105 g -.31|o .044 .076 .033 .10 .22 .11 g .35'],
+  ['duvar-mektup-askisi','Mektup ve anahtar askısı','b .36 .23 .034 0 .115 .028 w|b .30 .10 .055 0 .13 .063 l|b .094 .107 .012 -.061 .18 .070 c .16|b .089 .101 .014 .052 .17 .082 p -.12|r .024 .006 -.092 .044 .067 y|r .025 .006 .079 .04 .067 y'],
+  ['duvar-kir-cicekleri','Kır çiçekleri duvar tablosu','b .38 .45 .034 0 .225 .022 w|b .335 .407 .012 0 .225 .045 c|b .012 .205 .008 -.047 .194 .055 g .12|b .011 .179 .009 .075 .181 .055 g -.25|o .042 .033 .008 -.061 .307 .058 p|o .033 .030 .008 .103 .27 .058 y|o .029 .048 .009 -.03 .195 .058 g .45'],
+  ['sakura-servis','Sakura çay tepsisi','b .40 .031 .24 0 .017 0 p|c .058 .045 .079 -.083 .068 .013 c|c .045 .045 .007 -.083 .109 .013 w|r .025 .006 -.019 .072 .013 p|c .071 .061 .025 .091 .043 -.011 w|o .027 .014 .026 .092 .064 -.011 r'],
+  ['kiraz-kase','Seramik kiraz kâsesi','c .114 .071 .064 0 .035 0 l|o .026 .024 .026 -.039 .074 .019 r|o .023 .023 .023 .012 .080 -.034 r|o .025 .025 .025 .051 .079 .027 r|b .009 .046 .008 .045 .107 .027 g -.23'],
+  ['bal-kahvalti','Ballı kahvaltı tabağı','c .147 .121 .020 0 .012 0 c|b .119 .038 .115 -.046 .041 .013 w .05|b .098 .008 .092 -.046 .065 .013 y .05|o .034 .027 .035 .077 .048 -.011 p|o .024 .021 .022 .073 .054 .054 r'],
+  ['biskuvi-kutusu','Pötikareli bisküvi kutusu','b .229 .118 .169 0 .06 0 g|b .236 .028 .178 0 .131 0 c|b .026 .007 .173 -.05 .149 0 p|b .026 .007 .173 .030 .149 0 p|b .23 .008 .026 0 .151 -.045 p|b .23 .008 .026 0 .151 .039 p|b .092 .034 .008 0 .059 .087 c'],
+  ['mini-stereo','Pastel mini stereo','b .33 .146 .12 0 .076 0 u|o .053 .053 .022 -.102 .075 .064 l|o .053 .053 .022 .102 .075 .064 l|b .087 .031 .012 0 .097 .062 g|o .018 .018 .011 0 .052 .065 y'],
+  ['masa-oyun-konsolu','Pembe avuç içi oyun konsolu','b .233 .028 .117 0 .018 0 p|b .106 .006 .083 0 .034 0 u|b .081 .004 .060 0 .039 0 g|b .034 .006 .009 -.075 .037 .012 c|b .009 .006 .034 -.075 .038 .012 c|o .010 .004 .010 .072 .038 .032 r|o .010 .004 .010 .092 .038 .012 r'],
+  ['mantarlı-teraryum','Mantar minyatürlü teraryum','c .130 .141 .045 0 .024 0 w|o .114 .067 .112 0 .070 0 g|c .016 .021 .075 -.043 .115 .005 c|o .056 .025 .052 -.043 .16 .005 r|c .014 .019 .053 .058 .095 .030 c|o .041 .023 .04 .058 .129 .030 y|r .11 .009 0 .086 0 w 0 1.57'],
+  ['lavanta-yastigi','İşlemeli lavanta yastığı','b .394 .105 .329 0 .056 0 l|b .008 .009 .158 0 .109 0 g|o .041 .011 .016 -.027 .112 -.041 p|o .042 .011 .017 .026 .112 -.011 p|o .034 .011 .017 -.024 .112 .016 p|o .034 .011 .017 .024 .112 .046 c'],
+  ['pelus-kiraz','Kurdeleli kiraz peluşu','o .105 .108 .087 -.082 .105 0 r|o .102 .105 .083 .083 .105 .012 p|b .024 .157 .025 -.040 .231 0 g -.32|b .024 .157 .025 .047 .230 .008 g .35|o .071 .025 .026 .03 .293 .013 g .34|o .036 .019 .028 -.02 .223 .075 c .51|o .035 .018 .024 .037 .223 .075 c -.45'],
+  ['pelus-yarasa','Lila yarasa peluşu','o .115 .117 .088 0 .119 0 l|o .104 .078 .078 0 .255 .032 u|o .037 .061 .029 -.073 .308 .023 u .32|o .038 .062 .029 .071 .308 .022 u -.34|o .095 .041 .036 -.141 .155 0 l -.48|o .095 .041 .035 .141 .151 0 l .49|o .019 .020 .009 -.034 .262 .104 c|o .019 .020 .009 .036 .262 .104 c|o .024 .010 .012 0 .226 .104 p'],
+  ['pelus-yavru-kedi','Pembe atkılı yavru kedi peluşu','o .091 .112 .094 0 .109 0 c|o .101 .084 .076 0 .25 .041 c|o .031 .049 .028 -.067 .307 .012 c .28|o .031 .049 .028 .067 .307 .012 c -.28|o .049 .027 .053 -.058 .033 .064 c|o .049 .027 .053 .058 .033 .064 c|o .014 .014 .01 -.036 .257 .112 u|o .014 .014 .01 .036 .257 .112 u|o .025 .025 .013 0 .18 .086 p|o .031 .065 .021 .036 .143 .073 p -.23'],
+  ['guz-puf','Bal rengi düğmeli puf','o .29 .19 .29 0 .22 0 y|o .13 .025 .13 0 .401 0 c|o .025 .013 .025 0 .426 0 w|c .226 .218 .059 0 .034 0 w'],
+  ['kavisli-yan-masa','Kemer ayaklı yan sehpa','b .50 .067 .395 0 .536 0 w|b .054 .49 .296 -.192 .252 0 l|b .054 .49 .296 .192 .252 0 l|r .18 .031 0 .30 .129 l'],
+  ['oturma-kosesi-banki','Çiçek minderli okuma bankı','b 1.12 .093 .42 0 .422 0 w|b .14 .37 .34 -.413 .19 0 w|b .14 .37 .34 .413 .19 0 w|b 1.01 .105 .39 0 .517 0 g|o .146 .035 .062 -.31 .572 .08 p|o .038 .027 .037 -.354 .579 .08 y'],
+  ['kilim-yildiz','Yıldızlı gece kilimi','b 1.42 .023 .86 0 .013 0 u|b 1.31 .008 .76 0 .030 0 l|b .221 .008 .044 0 .041 0 y .0|b .052 .009 .223 0 .041 0 y|o .043 .007 .035 -.441 .042 -.224 c|o .044 .007 .034 .441 .042 .224 c'],
+  ['kedi-pati-paspas','Pati desenli antre paspası','b .81 .025 .52 0 .014 0 w|b .723 .007 .441 0 .032 0 c|o .102 .007 .071 0 .041 .071 p|o .029 .007 .033 -.105 .041 -.033 p|o .030 .007 .035 -.035 .041 -.075 p|o .030 .007 .035 .035 .041 -.075 p|o .029 .007 .033 .105 .041 -.033 p'],
   ['emaye-demlik','Emaye demlik','o .16 .12 .14 0 .11 0 g|c .09 .075 .04 0 .21 0 c|o .025 .022 .022 0 .24 0 w|r .071 .013 -.145 .14 0 g|b .113 .033 .045 .15 .135 0 g -0.35'],
   ['cam-sise','Mantarlı cam şişe','c .065 .071 .20 0 .10 0 g|c .029 .058 .079 0 .238 0 g|c .030 .029 .045 0 .299 0 w|b .067 .057 .012 0 .113 .066 c'],
   ['baharat-ran','Baharat dizisi','b .35 .035 .16 0 .02 0 w|c .044 .044 .128 -.11 .095 0 p|c .044 .044 .10 0 .085 0 g|c .044 .044 .14 .11 .10 0 y'],
@@ -272,7 +295,8 @@ const handcraftedModels = [
   ['ay-tavsani-fener','Ay Tavşanı gece feneri','c .085 .105 .037 0 .02 0 u|c .058 .064 .144 0 .109 0 y|c .088 .067 .038 0 .202 0 u|r .043 .008 0 .228 0 l|b .018 .139 .022 -.062 .118 .022 u|b .018 .139 .022 .062 .118 .022 u'],
 ];
 const handcraftedById = new Map();
-const lightModels = new Set(["cicek-gece","kristal-kure","piknik-feneri","mimar-lamba","konik-lamba","mum-sofasi","deniz-feneri","bulut-gece-lamba","ay-tavsan-lamba","pirinc-mantar","kagit-ay","ay-tavsani-lamba","ay-tavsani-fener"]);
+const lightModels = new Set(["cicek-gece","kristal-kure","piknik-feneri","mimar-lamba","konik-lamba","mum-sofasi","deniz-feneri","bulut-gece-lamba","ay-tavsan-lamba","pirinc-mantar","kagit-ay","ay-tavsani-lamba","ay-tavsani-fener",
+  "lavanta-gece-lambasi","duvar-bal-petegi","tarcin-masa-lambasi"]);
 const handcraftedColors = {g:'#9bae94',p:'#d2a2ab',l:'#b2a8c5',y:'#e0bc7f',w:'#b48c6c',c:'#ead9bd',d:'#695956',r:'#bd687d',u:'#554865'};
 for (const [slug,name,recipe] of handcraftedModels) {
   const id = 'crafted-' + slug;
@@ -280,10 +304,14 @@ for (const [slug,name,recipe] of handcraftedModels) {
   handcraftedById.set(id,{slug,parts:recipe.split('|').map(part => part.split(' '))});
   if (slug.startsWith('duvar-') || slug==='sarma-yaprak' || slug==='yildiz-mobil') wallMountHeights[id] = .53;
   if (slug==='bahar-perde') wallMountHeights[id] = 1.32;
-  if (slug==='piknik-hasiri' || slug==='yaprak-hali' || slug==='ay-tavsani-hali') floorTextiles.add(id);
+  if (['piknik-hasiri','yaprak-hali','ay-tavsani-hali','kilim-yildiz','kedi-pati-paspas'].includes(slug)) floorTextiles.add(id);
 }
 
+registerImportedModels(catalog, wallMountHeights, floorTextiles);
+
 export function furniture(kind) {
+  const imported = importedFurniture(kind);
+  if (imported) return imported;
   const group = new THREE.Group();
   function part(w, h, d, color, x, y, z) {
     const mesh = block(w, h, d, color);

@@ -11,5 +11,8 @@
 | purr.mp3 | [Cat purring calm close recording — Ñado](https://freesound.org/people/%C3%91ado/sounds/843098/) | CC0 1.0 |
 | purr.mp3 | [Cat Purring.wav — Joao_Janz](https://freesound.org/people/Joao_Janz/sounds/473696/) | CC0 1.0 |
 | purr.mp3 | [Cat Purr — Kerne_123](https://freesound.org/people/Kerne_123/sounds/785712/) | CC0 1.0 |
+| purr.mp3 | [Archos](https://freesound.org/people/Archos/sounds/488587/) | CC0 1.0 |
+| purr.mp3 | [Buskieboy](https://freesound.org/people/Buskieboy/sounds/126150/) | CC0 1.0 |
+| purr.mp3 | [shyguy014](https://freesound.org/people/shyguy014/sounds/463790/) | CC0 1.0 |
 
 Müzik kutusu, kapı, adım ve mırlama kayıtlarından kısa bölümler alındı ve geçişleri yumuşatıldı. Kapı ve adım kayıtları ayrı ses kesitleri olarak birleştirildi ve ses seviyeleri ayarlandı. [CC0 1.0 metni](https://creativecommons.org/publicdomain/zero/1.0/)

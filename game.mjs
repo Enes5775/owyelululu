@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs';
 import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily} from './furniture.mjs';
-import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound} from './cat.mjs';
+import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#view');
@@ -43,7 +43,6 @@ handPart(.012,.024,skin,-.039,-.006,.007);
 petHand.visible=false;
 camera.add(petHand);
 let petAnimationStart=-Infinity;
-const petPoint=new THREE.Vector3();
 const petLocal=new THREE.Vector3();
 camera.rotation.y = -1.88;
 scene.add(camera);
@@ -60,11 +59,10 @@ catVolume.value=saved.catVolume ?? 80;
 function syncSampleVolumes() { setSampleVolumes(Number(stepVolume.value)/100,Number(catVolume.value)/100); }
 syncSampleVolumes();
 stepVolume.oninput=catVolume.oninput=() => {syncSampleVolumes();save();};
-const mood = $('#mood'), sensitivity = $('#sensitivity'), volume = $('#volume');
+const mood = $('#mood'), volume = $('#volume');
 const graphics = $('#graphics');
 graphics.value = saved.graphics === 'light' ? 'light' : 'quality';
 mood.value = ['day','dusk','night'].includes(saved.mood) ? saved.mood : 'day';
-sensitivity.value = saved.sensitivity ?? 100;
 volume.value = saved.volume ?? 80;
 setSoundVolume(Number(volume.value)/100);
 const tools = {
@@ -82,15 +80,19 @@ let selectedSlot = slots.indexOf('clean');
 let overlay = 'settings';
 const colors = saved.colors ?? {};
 const {walls, colliders, floor, ceiling, doors} = buildHouse(scene, colors);
+const entranceDoor = doors.find(hinge => hinge.userData.door.id === 'west');
 const paintedStrokes = Array.isArray(saved.paintedStrokes) ? saved.paintedStrokes : [];
 const dirtPositions = [[1.9, 6.2], [3.4, 4.8], [7.4, 6.7], [9.3, 4.9], [1.5, 1.5],
-  [5.4, 1.7], [8.2, 2.1], [9.8, 1.1], [1.6, 7.1], [2.75, 6.85], [4.5, 5.1],
+  null, [8.2, 2.1], [9.8, 1.1], [1.6, 7.1], [2.75, 6.85], [4.5, 5.1],
   [6.25, 6.2], [8.65, 7.8], [9.45, 6.3], [2.55, 2.45], [1.05, 2.8],
-  [5.45, .8], [7.8, 1.25], [9.15, 2.75], [10.15, 1.95]];
-const cleaned = new Set(saved.cleaned ?? []);
+  null, [7.8, 1.25], [9.15, 2.75], [10.15, 1.95]];
+// Retain the original IDs so old save files still refer to the same trash.
+const trashTotal = dirtPositions.filter(Boolean).length;
+const cleaned = new Set((saved.cleaned ?? []).filter(id => Number.isInteger(id) && dirtPositions[id]));
 const dirt = [];
-for (const [id, [x, z]] of dirtPositions.entries()) {
-  if (cleaned.has(id)) continue;
+for (const [id, position] of dirtPositions.entries()) {
+  if (!position || cleaned.has(id)) continue;
+  const [x,z]=position;
   const spot = new THREE.Group();
   spot.userData.dirt = id;
   const piece=(w,h,d,color,x,y,z) => {
@@ -231,7 +233,6 @@ function updateLighting() {
 }
 updateLighting();
 mood.onchange = () => { updateLighting(); save(); };
-sensitivity.onchange = save;
 volume.oninput = () => { setSoundVolume(Number(volume.value)/100); save(); };
 function applyQuality() {
   const quality = graphics.value === 'quality';
@@ -270,13 +271,24 @@ if (catArrived) {
   scene.add(cat.group);
 }
 
-let elapsed = saved.elapsed ?? 0;
+const proposalDelay = 5 * 60;
+const courierX = -1.6;
+const proposal = {
+  stage: ['door','received'].includes(saved.proposal?.stage) ? saved.proposal.stage : 'waiting',
+  seconds: Number.isFinite(saved.proposal?.seconds) ? Math.max(0,saved.proposal.seconds) : 0,
+};
+const letterDialog = $('#proposal-letter');
+const letterSlot = $('#proposal-slot');
+letterSlot.hidden = proposal.stage !== 'received';
+let courier;
+let courierExit = 0;
+let returnToPlayAfterLetter = false;
 let held = null;
 function save() {
   updateJournal();
   const data = {
-    layout: 2, installedLights: true, colors, paintedStrokes, cleaned: [...cleaned], elapsed,
-    slots, hotbarVersion:1, blueprint:selectedItem, mood:mood.value, sensitivity:Number(sensitivity.value), volume:Number(volume.value), graphics:graphics.value,
+    layout: 2, installedLights: true, colors, paintedStrokes, cleaned: [...cleaned], proposal,
+    slots, hotbarVersion:1, blueprint:selectedItem, mood:mood.value, volume:Number(volume.value), graphics:graphics.value,
     cat: catArrived ? (carryingCat ? catBeforeCarry : cat.group.position.toArray()) : null,
     meals:catMeals, stepVolume:Number(stepVolume.value), catVolume:Number(catVolume.value),
     items: items.map(({mesh}) => ({
@@ -349,10 +361,114 @@ function message(value) {
   notice = value;
   noticeUntil = performance.now() + 2800;
 }
+function showLetter() {
+  if (proposal.stage !== 'received' || letterDialog.open) return;
+  returnToPlayAfterLetter = playing;
+  pause();
+  letterDialog.showModal();
+  houseSound('paper');
+}
+function closeLetter() {
+  if (!letterDialog.open) return;
+  letterDialog.close();
+  if (returnToPlayAfterLetter) {
+    returnToPlayAfterLetter = false;
+    resume();
+  }
+}
+letterSlot.onclick = showLetter;
+$('#proposal-letter-close').onclick = event => {
+  event.preventDefault();
+  closeLetter();
+};
+letterDialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeLetter();
+});
+
+const visitorLook = new THREE.Vector3();
+function visitorAction() {
+  if (proposal.stage !== 'door' || !entranceDoor) return '';
+  const {x,z}=camera.position;
+  const dx = courierX-x;
+  const dz = entranceZ-z;
+  if (Math.hypot(x,dz) > 2.05) return '';
+  camera.getWorldDirection(visitorLook);
+  if ((visitorLook.x*dx + visitorLook.z*dz) < Math.hypot(dx,dz)*Math.hypot(visitorLook.x,visitorLook.z)*.62) return '';
+  const door=entranceDoor.userData.door;
+  if (!door.open) return 'door';
+  return Math.abs(entranceDoor.rotation.y-door.closedAngle) > 1.05 ? 'letter' : '';
+}
+function interactWithVisitor(allowDoor = true) {
+  const action = visitorAction();
+  if (action==='door' && allowDoor) {
+    toggleDoor(entranceDoor);
+    return true;
+  }
+  if (action!=='letter' || !courier) return false;
+  proposal.stage = 'received';
+  proposal.seconds = 0;
+  courierExit = .001;
+  courier.setDelivery(false);
+  letterSlot.hidden = false;
+  sparkle(courier.group.position.clone().add(new THREE.Vector3(0,.45,0)), '#f6b9d2');
+  save();
+  showLetter();
+  return true;
+}
+function updateProposal(dt, playSeconds, timestamp) {
+  if (playing && (proposal.stage==='waiting' || (proposal.stage==='received' && !catArrived))) {
+    proposal.seconds = Math.min(proposalDelay, proposal.seconds + playSeconds);
+    if (proposal.seconds >= proposalDelay) {
+      if (proposal.stage==='waiting') {
+        proposal.stage='door';
+        proposal.seconds=0;
+        doorbellSound();
+        message('Ding dong! Giriş kapısında biri var.');
+        save();
+      } else if (timestamp >= catNextDecision) {
+        const positions = [[1.45,entranceZ], [1.8,entranceZ+1.35], [3.1,entranceZ+.7],
+          [2.5,entranceZ-.65], [4.1,entranceZ+1.4]];
+        const spot = positions.find(([x,z]) => catCanStand(x,z));
+        catNextDecision=timestamp+2000;
+        if (spot) {
+          catArrived = true;
+          cat.group.position.set(spot[0],0,spot[1]);
+          cat.group.rotation.y = Math.PI / 2;
+          scene.add(cat.group);
+          message('Minik dostun geri döndü. ♥');
+          purr('greet',catDistance());
+          save();
+        }
+      }
+    }
+  }
+  if (proposal.stage==='door' && !courier && !opening) {
+    courier=createCat();
+    courier.group.position.set(courierX,0,entranceZ);
+    courier.group.rotation.y=Math.PI/2;
+    courier.setDelivery(true);
+    scene.add(courier.group);
+  }
+  if (!courier) return;
+  if (courierExit) {
+    courierExit+=dt;
+    const turn=THREE.MathUtils.smoothstep(courierExit,0,.45);
+    courier.group.rotation.y=Math.PI/2-Math.PI*turn;
+    courier.group.position.x=courierX-1.4*Math.max(0,courierExit-.22);
+    if (courierExit>1.95) {
+      scene.remove(courier.group);
+      disposeItem(courier.group);
+      courier=null;
+      return;
+    }
+  }
+  courier.animate(dt,timestamp/1000,courierExit>.22,false,false);
+}
 function updateCleaning() {
-  const remaining = dirtPositions.length - cleaned.size;
-  $('#clean-count').textContent = `${cleaned.size}/${dirtPositions.length}`;
-  $('#clean-progress').max = dirtPositions.length;
+  const remaining = dirt.length;
+  $('#clean-count').textContent = `${cleaned.size}/${trashTotal}`;
+  $('#clean-progress').max = trashTotal;
   $('#clean-progress').value = cleaned.size;
   $('#clean-remaining').textContent = remaining ? `${remaining} kaldı` : 'Tertemiz';
 }
@@ -361,7 +477,7 @@ updateCleaning();
 const burstGeometry = new THREE.SphereGeometry(.028, 6, 4);
 const bursts = [];
 function sparkle(point, color) {
-  if (reducedMotion) return;
+  if (reducedMotion || bursts.length >= 12) return;
   const material = new THREE.MeshBasicMaterial({color, transparent: true, depthWrite: false});
   const group = new THREE.Group();
   group.position.copy(point);
@@ -372,15 +488,16 @@ function sparkle(point, color) {
 function updateFeedback(dt) {
   for (let index = bursts.length - 1; index >= 0; index--) {
     const {group, material, age} = bursts[index];
-    const progress = Math.min(1, (age + dt) / .55);
+    const progress = Math.min(1, (age + dt) / .66);
+    const drift = 1-(1-progress)**3;
     bursts[index].age += dt;
     group.children.forEach((mesh, part) => {
       const angle = part * Math.PI * 2 / group.children.length;
-      mesh.position.set(Math.cos(angle) * progress * .29, Math.sin(progress * 2.1) * .24,
-        Math.sin(angle) * progress * .29);
+      mesh.position.set(Math.cos(angle) * drift * .25, Math.sin(drift * 2.1) * .24,
+        Math.sin(angle) * drift * .25);
       mesh.scale.setScalar(1 - progress * .85);
     });
-    material.opacity = 1 - progress;
+    material.opacity = (1 - progress)**1.6;
     if (progress < 1) continue;
     scene.remove(group);
     material.dispose();
@@ -388,8 +505,8 @@ function updateFeedback(dt) {
   }
 }
 function refreshHint() {
-  const controls = mobile ? 'Bakmak için sürükle.' : mode === 'pet' ? 'C çağır · Sol tık sev · G kucağa al / bırak' :
-    'WASD hareket · E etkileşim · Ctrl eğil · Tab envanter';
+  const controls = mobile ? 'Bakmak için ekranda sürükle.' : mode === 'pet' ? `E kedi menüsü · Sol tık ${selectedToy ? catToys[selectedToy][0] : petChoices[petPose]} · C çağır · G kucağa al / bırak` :
+    'WASD hareket · Fareyle bak · E etkileşim · Ctrl eğil · Tab envanter · Esc ayarlar';
   const tool = tools[mode]?.name ?? 'Boş el';
   const instruction = mode === 'place' && !selectedItem ? 'Tab ile bir eşya seç' : (hints[mode] ?? 'Bir araç veya eşya seç.');
   $('#equipped').textContent = mode === 'place' && selectedItem ? `Dekor · ${catalog[selectedItem]}` : tool;
@@ -543,12 +660,15 @@ function renderCatalog() {
       image.classList.remove('preview-pending');
     } else previewQueue.add(image);
   }
-  if (previewQueue.size && !previewFrame) previewFrame=requestAnimationFrame(processPreviews);
+  queuePreviews();
   if (!entries.length) $('#catalog-grid').textContent = 'Bu isimde eşya bulunamadı.';
 }
 const pendingPreviews = new WeakMap();
 const previewQueue = new Set();
 let previewFrame = 0;
+function queuePreviews() {
+  if (previewQueue.size && !previewFrame) previewFrame=requestAnimationFrame(processPreviews);
+}
 function processPreviews() {
   previewFrame = 0;
   if (playing || (overlay!=='decor' && overlay!=='inventory')) return;
@@ -560,9 +680,8 @@ function processPreviews() {
     const rect=image.getBoundingClientRect();
     if (rect.bottom>=viewport.top-90 && rect.top<=viewport.bottom+90) onScreen.push(image);
   }
-  const batch=onScreen.length ? onScreen : previewQueue;
   let rendered = 0;
-  for (const image of batch) {
+  for (const image of onScreen) {
     previewQueue.delete(image);
     if (!image.isConnected) continue;
     const url=thumbnail(pendingPreviews.get(image));
@@ -571,8 +690,10 @@ function processPreviews() {
     image.classList.remove('preview-pending');
     if (++rendered >= 2) break;
   }
-  if (previewQueue.size) previewFrame=requestAnimationFrame(processPreviews);
+  if (onScreen.length > rendered) queuePreviews();
 }
+$('#catalog-grid').addEventListener('scroll',queuePreviews,{passive:true});
+window.addEventListener('resize',queuePreviews);
 function previewFallback() {
   const fallback=document.createElement('span');
   fallback.className='preview-fallback';
@@ -602,6 +723,7 @@ function selectSlot(index) {
   save();
 }
 function equip(id,index=-1) {
+  if (id !== 'pet') clearToy();
   selectedSlot=index;
   if (id && Object.hasOwn(catalog,id)) {
     selectedItem=id;
@@ -725,7 +847,7 @@ function setMode(next) {
 
 const ray = new THREE.Raycaster();
 ray.far = 4.8;
-const center = new THREE.Vector2();
+const aimCenter = new THREE.Vector2();
 const targetBounds = new THREE.Box3();
 const playerBounds = new THREE.Box3();
 const placementOutline=new THREE.Box3Helper(targetBounds,0xf2adbb);
@@ -734,10 +856,15 @@ placementOutline.renderOrder=8;
 placementOutline.visible=false;
 scene.add(placementOutline);
 let placementHint='';
+let snapHeld = false;
+let snappedPlacement = false;
+const freePreviewColor = new THREE.Color('#334532');
+const snappedPreviewColor = new THREE.Color('#4d4159');
+const blockedPreviewColor = new THREE.Color('#8b2727');
 function hits(objects) {
   scene.updateMatrixWorld();
   camera.updateMatrixWorld();
-  ray.setFromCamera(center, camera);
+  ray.setFromCamera(aimCenter, camera);
   return ray.intersectObjects(objects, true);
 }
 function rootOf(mesh) {
@@ -878,15 +1005,32 @@ function overlaps(a, b) {
     a.max.y > b.min.y + margin && a.min.y < b.max.y - margin &&
     a.max.z > b.min.z + margin && a.min.z < b.max.z - margin;
 }
-function checkPlacement() {
+function blocksFurniturePlacement(a, b) {
+  if (!overlaps(a, b)) return false;
+  // An item can enter halfway across the narrower footprint along either axis.
+  return ['x','z'].every(axis => {
+    const shared = Math.min(a.max[axis], b.max[axis]) - Math.max(a.min[axis], b.min[axis]);
+    const narrower = Math.min(a.max[axis] - a.min[axis], b.max[axis] - b.min[axis]);
+    return shared > narrower * .5 + .002;
+  });
+}
+function checkPlacement(dt) {
   if (!ghost) return;
+  snappedPlacement = false;
   const kind = held?.mesh.userData.kind ?? selectedItem;
   const overhead = kind === 'ceiling';
   const height = wallMountHeights[kind];
   const mounted = !!height;
-  const hit = hits(visibleTargets(overhead ? [ceiling] : []))[0];
+  const surfaceHits = hits(visibleTargets(overhead ? [ceiling] : []));
+  let hit = surfaceHits[0];
   const mountSurface = hit && walls.includes(hit.object) && Math.abs(hit.face.normal.y) < .1;
   const floorOnly=kind==='catBowl' || kind==='catCushion';
+  if (!mounted && !overhead && hit && hit.face.normal.y <= .75 &&
+      items.some(item => item.mesh === rootOf(hit.object))) {
+    const roomSurface = surfaceHits.find(({object}) =>
+      object === floor || walls.includes(object) || doors.includes(rootOf(object)));
+    if (roomSurface?.object === floor) hit = roomSurface;
+  }
   const supported=!!(hit && (mounted ? mountSurface : overhead ? hit.object===ceiling :
     floorOnly ? hit.object===floor : hit.face.normal.y>.75));
   ghost.visible=true;
@@ -903,7 +1047,7 @@ function checkPlacement() {
     targetBounds.setFromObject(ghost);
     placementHint=mounted?'Monte etmek için duvara bak':overhead?'Monte etmek için tavana bak':
       floorOnly?'Yere bak':'Yerleştirmek için zemine veya bir eşyanın üstüne bak';
-    showPlacement();
+    showPlacement(dt);
     return;
   }
   ghost.position.copy(hit.point);
@@ -930,10 +1074,12 @@ function checkPlacement() {
     if (overlaps(targetBounds,playerBounds)) return 'Bir adım geri çekil';
     if (colliders.some(box => overlaps(targetBounds,box))) return 'Duvara çarpıyor';
     if (doors.some(door => overlaps(targetBounds,door.userData.door.bounds))) return 'Kapının önünden uzaklaştır';
-    if (items.some(item => item!==held && overlaps(targetBounds,item.bounds))) return 'Başka bir eşyaya çarpıyor';
+    if (items.some(item => item !== held && blocksFurniturePlacement(targetBounds,item.bounds))) {
+      return 'Eşyalar fazla iç içe';
+    }
     return '';
   };
-  if (hit.object === floor || kind === 'upperCabinet') {
+  if (snapHeld && (hit.object === floor || mounted)) {
     const position = ghost.position.clone();
     const axes = mounted ? [Math.abs(hit.face.normal.x) > .5 ? 'z' : 'x'] : ['x','z'];
     const candidates = [];
@@ -955,19 +1101,25 @@ function checkPlacement() {
       const align = item.bounds.min[other] - targetBounds.min[other];
       if (!mounted && Math.abs(align) < .13) ghost.position[other] += align;
       targetBounds.setFromObject(ghost);
-      if (!obstacle()) break;
+      if (!obstacle()) {
+        snappedPlacement = true;
+        break;
+      }
       ghost.position.copy(position);
       targetBounds.setFromObject(ghost);
     }
   }
   placementHint=obstacle();
   valid=!placementHint;
-  showPlacement();
+  showPlacement(dt);
 }
-function showPlacement() {
-  placementOutline.visible=!valid;
+function showPlacement(dt) {
+  placementOutline.visible=!valid || snappedPlacement;
+  placementOutline.material.color.copy(valid ? snappedPreviewColor : blockedPreviewColor);
   ghost.traverse(node => {
-    if (node.isMesh) node.material.emissive.set(valid ? '#243b24' : '#8b2727');
+    if (!node.isMesh) return;
+    const color=valid ? (snappedPlacement ? snappedPreviewColor : freePreviewColor) : blockedPreviewColor;
+    node.material.emissive.lerp(color,reducedMotion || !dt ? 1 : 1-Math.exp(-19*dt));
   });
 }
 let carryingCat = false;
@@ -977,12 +1129,169 @@ let catRestUntil = 0;
 let catNextDecision = 0;
 let catGoal;
 let catRoute = [];
+let catSpeed = 0;
 let nextGreeting = 0;
 let catMeals = saved.meals ?? 0;
 let mealTarget;
 let eatingUntil = 0;
 let fedUntil = 0;
 let napTarget;
+let petPose = 'head';
+let selectedToy = null;
+let toySession = null;
+const petChoices = {head:'Kafasını okşa', chin:'Gıdısını kaşı', belly:'Göbeğini sev'};
+const catToys = {
+  ball: ['Keçe top', '#e8a4b7', 'roll'],
+  feather: ['Tüy oltası', '#d7a4eb', 'flutter'],
+  laser: ['Lazer', '#ff435e', 'laser'],
+};
+function renderCatMenu() {
+  const render = (parent, entries, selected, select) => {
+    parent.replaceChildren(...entries.map(([id,label]) => {
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=label;
+      button.setAttribute('aria-pressed',String(id===selected));
+      button.onclick=() => { select(id); renderCatMenu(); };
+      return button;
+    }));
+  };
+  render($('#cat-pets'), Object.entries(petChoices), selectedToy ? null : petPose, id => {
+    petPose=id;
+    selectedToy=null;
+    clearToy();
+  });
+  render($('#cat-toys'), Object.entries(catToys).map(([id,[label]]) => [id,label]), selectedToy, id => {
+    clearToy();
+    selectedToy=id;
+  });
+}
+function clearToy() {
+  if (!toySession) return;
+  scene.remove(toySession.mesh);
+  disposeItem(toySession.mesh);
+  toySession=null;
+  catGoal=null;
+  catRoute=[];
+}
+function playWithToy() {
+  if (!catArrived) return message('Kedi eve geldiğinde beraber oynayabilirsiniz.');
+  if (carryingCat) return message('Oynamak için önce kediyi yere bırak.');
+  const [label,color,style]=catToys[selectedToy];
+  if (toySession?.style===style && style!=='roll') {
+    clearToy();
+    return message('Oyun bitti. ♥');
+  }
+  const hit=hits(visibleTargets())[0];
+  if (hit?.object!==floor || !catCanStand(hit.point.x,hit.point.z)) return message('Oyuncak için boş zemine bak.');
+  const position=cat.group.position;
+  const start=new THREE.Vector2(position.x,position.z);
+  const target=new THREE.Vector2(hit.point.x,hit.point.z);
+  const route=routeToPlayer(start,target);
+  if (!route.length && start.distanceTo(target)>.38) return message('Kedi oyuncağa ulaşamıyor.');
+  clearToy();
+  const group=new THREE.Group();
+  const part=(geometry,tint,x,y,z,sx=1,sy=1,sz=1) => {
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:tint,roughness:.85,flatShading:true}));
+    mesh.castShadow=true;
+    mesh.position.set(x,y,z);
+    mesh.scale.set(sx,sy,sz);
+    group.add(mesh);
+    return mesh;
+  };
+  const round=() => new THREE.SphereGeometry(.10,10,7);
+  if (style==='laser') {
+    const dot=new THREE.Mesh(new THREE.CircleGeometry(.039,20),
+      new THREE.MeshBasicMaterial({color, toneMapped:false}));
+    dot.rotation.x=-Math.PI/2;
+    group.add(dot);
+  } else if (style==='flutter') {
+    part(new THREE.CylinderGeometry(.012,.014,.29,7),'#b18365',0,0,.04).rotation.x=Math.PI/2;
+    for (const side of [-1,1]) {
+      part(round(),color,side*.042,.025,-.155,.38,.24,.95).rotation.y=side*.55;
+    }
+  } else {
+    part(round(),color,0,0,0);
+    part(new THREE.TorusGeometry(.092,.007,5,15),'#ffe3ee',0,0,0).rotation.x=Math.PI/2;
+  }
+  group.position.copy(hit.point);
+  group.position.y=.10;
+  scene.add(group);
+  const now=performance.now();
+  const rollFrom=target.clone();
+  if (style==='roll') {
+    const towardPlayer=new THREE.Vector2(camera.position.x,camera.position.z).sub(target).clampLength(0,.9);
+    for (const fraction of [.25,.5,.75,1]) {
+      const point=target.clone().addScaledVector(towardPlayer,fraction);
+      if (!catCanStand(point.x,point.y)) break;
+      rollFrom.copy(point);
+    }
+  }
+  toySession={mesh:group, target, rollFrom, style, start:now,
+    end:now+(style==='roll' ? 11000 : 24000), nextTrack:now, caught:false};
+  group.position.set(rollFrom.x,.10,rollFrom.y);
+  catRoute=route;
+  catGoal=catRoute.shift();
+  catHappyUntil=catRestUntil=eatingUntil=0;
+  mealTarget=napTarget=null;
+  position.y=0;
+  catNextDecision=toySession.end+1800;
+  if (style==='roll') houseSound('paper');
+  message(style==='roll' ? 'Keçe topu yuvarladın!' : label+' açık. Zeminde gezdir, bitirmek için tekrar tıkla.');
+}
+function updateToy(timestamp,dt) {
+  if (!toySession) return '';
+  const {mesh,target,rollFrom,style,start,end}=toySession;
+  if (timestamp>=end || carryingCat) {
+    clearToy();
+    return '';
+  }
+  const time=(timestamp-start)/1000;
+  if (style!=='roll' && timestamp>=toySession.nextTrack) {
+    toySession.nextTrack=timestamp+145;
+    const hit=hits(visibleTargets())[0];
+    mesh.visible=hit?.object===floor && catCanStand(hit.point.x,hit.point.z);
+    if (!mesh.visible) {
+      catGoal=null;
+      catRoute=[];
+      return 'watch';
+    }
+    if (Math.hypot(target.x-hit.point.x,target.y-hit.point.z)>.26) {
+      target.set(hit.point.x,hit.point.z);
+      rollFrom.copy(target);
+      const position=cat.group.position;
+      catRoute=routeToPlayer(new THREE.Vector2(position.x,position.z),target);
+      catGoal=catRoute.shift();
+    }
+  }
+  if (!mesh.visible) return 'watch';
+  const near=Math.hypot(cat.group.position.x-target.x,cat.group.position.z-target.y)<.55;
+  const roll=1-Math.pow(1-Math.min(time/1.1,1),2);
+  mesh.position.x=style==='roll' ? THREE.MathUtils.lerp(rollFrom.x,target.x,roll) :
+    THREE.MathUtils.damp(mesh.position.x,target.x,24,dt);
+  mesh.position.z=style==='roll' ? THREE.MathUtils.lerp(rollFrom.y,target.y,roll) :
+    THREE.MathUtils.damp(mesh.position.z,target.y,24,dt);
+  mesh.rotation.x = style==='roll' ? roll*9+Number(near)*Math.sin(time*10)*.48 : Math.sin(time*6)*.6;
+  mesh.rotation.y = Math.sin(time*5)*.55;
+  mesh.position.y=.10+Math.abs(Math.sin(time*8))*(style==='flutter' ? .23 : near ? .11 : .035*(1-roll));
+  if (style==='laser') {
+    mesh.position.y=.012;
+    mesh.rotation.set(0,0,0);
+    mesh.scale.setScalar(1+Math.sin(time*11)*.12);
+  }
+  if (!near) return 'watch';
+  if (Math.hypot(target.x-cat.group.position.x,target.y-cat.group.position.z)>.07) {
+    faceCat(target.x-cat.group.position.x,target.y-cat.group.position.z,dt,10);
+  }
+  if (style==='roll' && roll===1 && !toySession.caught) {
+    toySession.caught=true;
+    toySession.end=timestamp+1800;
+    sparkle(mesh.position,'#ffbdd5');
+    purr('greet',catDistance());
+    message('Topu patisiyle yakaladı!');
+  }
+  return Math.sin(time*3)>.05 ? 'pounce' : 'watch';
+}
 
 function catDistance() {
   return carryingCat ? 0 : cat.group.position.distanceTo(camera.position);
@@ -1013,6 +1322,7 @@ function callCat() {
   const direction = new THREE.Vector2(camera.position.x - position.x, camera.position.z - position.z);
   const distance = direction.length();
   if (distance > 10) return message('Kedinin duyabilmesi için biraz yaklaş.');
+  clearToy();
   catRestUntil = 0;
   cat.group.position.y=0;
   napTarget=null;
@@ -1033,32 +1343,39 @@ function petCat() {
   if (!carryingCat && (!hit || rootOf(hit.object) !== cat.group || hit.distance > 2.4)) {
     return message('Kediye yaklaş, ona bak ve tıkla.');
   }
-  catHappyUntil = performance.now() + 2800;
+  clearToy();
+  mealTarget=napTarget=null;
+  eatingUntil=catRestUntil=0;
+  catHappyUntil = performance.now() + 3600;
   catGoal = null;
   catRoute = [];
   catNextDecision = catHappyUntil + 900;
   petAnimationStart=performance.now();
-  if (hit) petPoint.copy(hit.point).add(new THREE.Vector3(0,.05,0));
   purr('pet',catDistance());
   if (hit) sparkle(hit.point, '#f4a9ae');
-  message('Mır mır…');
+  message({head:'Başını eline yasladı. ♥',chin:'Çenesini kaldırdı. Mır mır…',belly:'Patilerini toplayıp sırtüstü döndü. ♥'}[petPose]);
 }
 function animatePetHand(timestamp) {
   const time=(timestamp-petAnimationStart)/1000;
-  petHand.visible=!reducedMotion && time>=0 && time<1.32 && playing;
+  petHand.visible=!reducedMotion && time>=0 && time<2.5 && playing;
   if(!petHand.visible) return;
-  const reach=Math.min(1,time/.24,(1.32-time)/.28);
+  const reach=Math.min(1,time/.36,(2.5-time)/.38);
   const easing=reach*reach*(3-2*reach);
   if (carryingCat) petLocal.set(.30,-.32,-.66);
-  else camera.worldToLocal(petLocal.copy(petPoint));
+  else camera.worldToLocal(cat.petAnchor(petPose,petLocal));
   petLocal.z=THREE.MathUtils.clamp(petLocal.z,-1.15,-.44);
   petLocal.x=THREE.MathUtils.clamp(petLocal.x+.07,.045,.43);
   petLocal.y=THREE.MathUtils.clamp(petLocal.y,-.34,.16);
-  const stroke=Math.sin(time*13)*.036*easing;
+  const stroke=Math.sin(time*(petPose==='chin' ? 14 : 8))*.028*easing;
   petHand.position.set(THREE.MathUtils.lerp(.46,petLocal.x,easing),
     THREE.MathUtils.lerp(-.57,petLocal.y,easing)+stroke,
-    THREE.MathUtils.lerp(-.44,petLocal.z,easing)+stroke*.68);
+    THREE.MathUtils.lerp(-.44,petLocal.z,easing)+stroke*(petPose==='belly' ? 2 : .68));
   petHand.rotation.set(.13+stroke*4,-.23,.13);
+}
+function faceCat(dx,dz,dt,speed) {
+  const current=cat.group.rotation.y;
+  const delta=THREE.MathUtils.euclideanModulo(Math.atan2(dx,dz)-current+Math.PI,Math.PI*2)-Math.PI;
+  cat.group.rotation.y=current+delta*(1-Math.exp(-speed*dt));
 }
 
 function catCanStand(x, z) {
@@ -1141,7 +1458,7 @@ function updateCat(dt, timestamp) {
     }
   }
   let walking = false;
-  if (playing && !happy && !carryingCat && !catGoal && !eatingUntil && timestamp >= catNextDecision) {
+  if (playing && !toySession && !happy && !carryingCat && !catGoal && !eatingUntil && timestamp >= catNextDecision) {
     const bowl=items.find(item => item.mesh.userData.feed?.visible);
     const cushion=items.find(item => item.mesh.userData.kind==='catCushion');
     if (bowl && timestamp>=fedUntil && approachCatItem(bowl,.52)) {
@@ -1171,19 +1488,19 @@ function updateCat(dt, timestamp) {
     const dx = catGoal.x - position.x;
     const dz = catGoal.y - position.z;
     const distance = Math.hypot(dx, dz);
-    const step = Math.min(distance, dt * .86);
+    const speed = toySession ? 1.52 : .86;
+    catSpeed = THREE.MathUtils.damp(catSpeed,catRoute.length ? speed : Math.min(speed,distance*6),9,dt);
+    const step = Math.min(distance, dt * catSpeed);
     if (distance > .06) {
       const nextX = position.x + dx / distance * step;
       const nextZ = position.z + dz / distance * step;
-      if (catCanStand(nextX, nextZ) && Math.hypot(nextX - camera.position.x, nextZ - camera.position.z) > .52) {
-        const yaw = Math.atan2(dx, dz);
-        const difference = THREE.MathUtils.euclideanModulo(yaw - cat.group.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
-        cat.group.rotation.y += difference * Math.min(1, dt * 8);
+      if (catCanStand(nextX, nextZ) && (toySession || Math.hypot(nextX - camera.position.x, nextZ - camera.position.z) > .52)) {
+        faceCat(dx,dz,dt,10);
         position.set(nextX, 0, nextZ);
         walking = true;
       }
     }
-    if (walking && !mealTarget && !napTarget && timestamp >= nextGreeting && Math.hypot(position.x-camera.position.x,position.z-camera.position.z) < .92) {
+    if (walking && !toySession && !mealTarget && !napTarget && timestamp >= nextGreeting && Math.hypot(position.x-camera.position.x,position.z-camera.position.z) < .92) {
       purr('greet',catDistance());
       nextGreeting = timestamp + 55000;
       catHappyUntil = timestamp + 2400;
@@ -1196,8 +1513,12 @@ function updateCat(dt, timestamp) {
     }
   }
   const petTime=(timestamp-petAnimationStart)/1000;
-  const petting=petTime>=0 && petTime<1.32 ? Math.sin(Math.PI*petTime/1.32) : 0;
-  cat.animate(dt, timestamp / 1000, walking, !carryingCat && timestamp < catRestUntil, happy || carryingCat, !!eatingUntil,petting);
+  if (!walking) catSpeed=THREE.MathUtils.damp(catSpeed,0,13,dt);
+  const petting=petTime>=0 && petTime<2.5
+    ? THREE.MathUtils.smoothstep(Math.min(petTime,2.5-petTime),0,.52) : 0;
+  const toyPose = playing ? updateToy(timestamp,dt) : '';
+  cat.animate(dt, timestamp / 1000, walking, !carryingCat && timestamp < catRestUntil,
+    happy || carryingCat, !!eatingUntil,petting,petPose,toyPose,!carryingCat);
 }
 
 function toggleCat() {
@@ -1272,13 +1593,14 @@ function canRestore(bounds, kind) {
 }
 function act() {
   if (!playing) return;
+  if (interactWithVisitor(false)) return;
   if (mode==='paint') {
     const hit=hits(visibleTargets())[0];
     if (paintWallHit(hit) && hit.distance<=3.4) {startBrush(hit);finishBrush();return;}
   }
   if (mode==='empty') return message('Bir araç seç veya Tab ile envanteri aç.');
   if (mode==='place' && !selectedItem) return openCatalog();
-  if (mode === 'pet') return petCat();
+  if (mode === 'pet') return selectedToy ? playWithToy() : petCat();
   if (ghost) {
     checkPlacement();
     if (!valid) return message(placementHint);
@@ -1372,12 +1694,35 @@ function supportsItem(entry) {
 }
 
 function pause() {
-  wantsPlay=false;
+  requestingMouse = false;
   setPlaying(false);
   if (document.pointerLockElement === canvas) document.exitPointerLock();
 }
 
+function toggleDoor(hinge) {
+  const door = hinge.userData.door;
+  const next = door.open ? door.closedAngle : door.openAngle;
+  const current = hinge.rotation.y;
+  updatePlayerBounds(camera.position.x, camera.position.z);
+  let obstructed = false;
+  for (let step = 1; step <= 8; step++) {
+    hinge.rotation.y = THREE.MathUtils.lerp(current, next, step / 8);
+    targetBounds.setFromObject(hinge);
+    if (overlaps(targetBounds, playerBounds) ||
+        items.some(item => overlaps(targetBounds, item.bounds))) {
+      obstructed = true;
+      break;
+    }
+  }
+  hinge.rotation.y = current;
+  if (obstructed) return message('Kapıyı oynatmak için biraz yer aç.');
+  door.open = !door.open;
+  door.angle = next;
+  doorSound(door.open);
+}
+
 function interact() {
+  if (interactWithVisitor()) return;
   const hit = hits(visibleTargets())[0];
   const hinge = hit && rootOf(hit.object);
   if (hinge?.userData.photoSurface && hit.distance<2.4) return openPhotoFrame(hinge);
@@ -1395,27 +1740,7 @@ function interact() {
     return;
   }
   const door = hinge?.userData.door;
-  if (door && hit.distance < 2.4) {
-    const next = door.closedAngle + (door.open ? 0 : Math.PI / 2);
-    const current = hinge.rotation.y;
-    updatePlayerBounds(camera.position.x, camera.position.z);
-    let obstructed = false;
-    for (let step = 1; step <= 8; step++) {
-      hinge.rotation.y = THREE.MathUtils.lerp(current, next, step / 8);
-      targetBounds.setFromObject(hinge);
-      if (overlaps(targetBounds, playerBounds) ||
-          items.some(item => overlaps(targetBounds, item.bounds))) {
-        obstructed = true;
-        break;
-      }
-    }
-    hinge.rotation.y = current;
-    if (obstructed) return message('Kapıyı oynatmak için biraz yer aç.');
-    door.open = !door.open;
-    door.angle = next;
-    doorSound(door.open);
-    return;
-  }
+  if (door && hit.distance < 2.4) return toggleDoor(hinge);
   const catHit = catArrived && !carryingCat ? hits(visibleTargets([cat.group]))[0] : null;
   if (catHit && rootOf(catHit.object) === cat.group && catHit.distance < 2.4) return petCat();
   message('Etkileşim için kapıya, lambaya, kediye veya müzik kutusuna yaklaş.');
@@ -1423,9 +1748,12 @@ function interact() {
 
 function setPlaying(value) {
   playing = value;
+  lastMousePoint = null;
   document.body.classList.toggle('playing', value);
   if (!value) {
-    if (previewQueue.size && !previewFrame) previewFrame=requestAnimationFrame(processPreviews);
+    lookTarget.set(camera.rotation.x,camera.rotation.y);
+    snapHeld = false;
+    queuePreviews();
     finishBrush();
     document.body.classList.remove('brush-ready');
     keySet.clear();
@@ -1442,15 +1770,34 @@ function toggleCrouch() {
   message(crouched?'Eğildin. Ctrl ile ayağa kalk.':'Ayağa kalktın.');
 }
 $('#crouch').onclick=toggleCrouch;
-let wantsPlay=false;
-function resume() {
-  wantsPlay=true;
-  document.activeElement?.blur();
+let requestingMouse = false;
+let lastMousePoint = null;
+function mouseLockFailed() {
+  if (!requestingMouse) return;
+  requestingMouse = false;
   setPlaying(true);
-  if (mobile || !canvas.requestPointerLock || document.pointerLockElement===canvas) return;
-  try { canvas.requestPointerLock()?.catch(() => {}); }
-  catch { /* Mouse look remains available with right-drag. */ }
 }
+function resume() {
+  document.activeElement?.blur();
+  if (mobile || document.pointerLockElement === canvas) {
+    setPlaying(true);
+    return;
+  }
+  if (requestingMouse) return;
+  requestingMouse = true;
+  try { canvas.requestPointerLock()?.catch(mouseLockFailed); }
+  catch { mouseLockFailed(); }
+}
+document.addEventListener('pointerlockchange', () => {
+  document.body.classList.toggle('mouse-locked', document.pointerLockElement === canvas);
+  if (document.pointerLockElement === canvas) {
+    if (requestingMouse) {
+      requestingMouse = false;
+      setPlaying(true);
+    } else if (!playing) document.exitPointerLock();
+  } else if (playing && !mobile) openSettings();
+});
+document.addEventListener('pointerlockerror', mouseLockFailed);
 $('#start').onclick = () => {
   opening.traverse(part => {
     if (part.isMesh) { part.geometry.dispose(); part.material.dispose(); }
@@ -1472,44 +1819,56 @@ $('#interact').onclick = interactWithTarget;
 $('#carry').onclick = toggleCat;
 $('#call-cat').onclick = callCat;
 $('#turn').onclick = () => { angle += Math.PI / 4; };
-document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement===canvas) {
-    if (!wantsPlay) document.exitPointerLock();
-  } else if (wantsPlay) openSettings();
-});
+const lookTarget = new THREE.Vector2(camera.rotation.x,camera.rotation.y);
 function look(dx, dy) {
-  const factor = .0027 * Number(sensitivity.value)/100;
-  camera.rotation.y -= dx * factor;
-  camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy * factor, -1.49, 1.49);
+  lookTarget.y -= dx * .0027;
+  lookTarget.x = THREE.MathUtils.clamp(lookTarget.x - dy * .0027, -1.49, 1.49);
 }
 document.addEventListener('mousemove', event => {
-  if (playing && !mobile && (document.pointerLockElement === canvas || event.buttons === 2)) {
+  if (!playing || mobile) return;
+  if (document.pointerLockElement === canvas) {
     look(event.movementX, event.movementY);
+    return;
   }
+  if (lastMousePoint) look(event.clientX - lastMousePoint.x, event.clientY - lastMousePoint.y);
+  lastMousePoint = {x:event.clientX, y:event.clientY};
 });
-let drag;
+document.documentElement.addEventListener('mouseleave', () => { lastMousePoint = null; });
+window.addEventListener('blur', () => { lastMousePoint = null; });
+let touchLook;
 canvas.addEventListener('pointerdown', event => {
-  if (!playing) return;
+  if (!playing || event.button !== 0) return;
   if (event.pointerType === 'touch') {
-    drag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+    touchLook = {id:event.pointerId, x:event.clientX, y:event.clientY};
     canvas.setPointerCapture(event.pointerId);
-  } else if (event.button === 0) {
-    if (mode==='paint') {
-      const hit=hits(visibleTargets())[0];
-      if (paintWallHit(hit) && hit.distance<=3.4) {startBrush(hit);return;}
-    }
-    act();
+    return;
   }
+  if (mode==='paint' && visitorAction()!=='letter') {
+    const hit=hits(visibleTargets())[0];
+    if (paintWallHit(hit) && hit.distance<=3.4) {startBrush(hit);return;}
+  }
+  act();
+});
+canvas.addEventListener('pointermove', event => {
+  if (!playing || touchLook?.id !== event.pointerId) return;
+  look(event.clientX - touchLook.x, event.clientY - touchLook.y);
+  touchLook.x = event.clientX;
+  touchLook.y = event.clientY;
+});
+canvas.addEventListener('lostpointercapture', event => {
+  if (touchLook?.id === event.pointerId) touchLook = null;
 });
 window.addEventListener('pointerup',finishBrush);
+window.addEventListener('pointercancel',finishBrush);
 window.addEventListener('blur',finishBrush);
-canvas.addEventListener('pointermove', event => {
-  if (!drag || drag.id !== event.pointerId) return;
-  look(event.clientX - drag.x, event.clientY - drag.y);
-  drag.x = event.clientX;
-  drag.y = event.clientY;
+canvas.addEventListener('mousedown', event => {
+  if (playing && ghost && event.button === 2) snapHeld = true;
 });
-canvas.addEventListener('lostpointercapture', () => { drag = null; });
+window.addEventListener('mouseup', event => {
+  if (event.button === 2) snapHeld = false;
+});
+window.addEventListener('blur', () => { snapHeld = false; });
+window.addEventListener('pointercancel', () => { snapHeld = false; });
 canvas.addEventListener('contextmenu', event => event.preventDefault());
 let catalogLight;
 let editingFrame;
@@ -1571,7 +1930,7 @@ $('#remove-photo').onclick=() => {
 function openOverlay(next) {
   overlay=next;
   document.body.dataset.overlay=next;
-  $('#panel-title').textContent = {inventory:'Envanter',decor:'Dekor',paint:'Boya',settings:'Ayarlar',photo:'Fotoğraf çerçevesi'}[next];
+  $('#panel-title').textContent = {inventory:'Envanter',decor:'Dekor',paint:'Boya',settings:'Ayarlar',photo:'Fotoğraf çerçevesi',cat:'Kediyle vakit geçir'}[next];
   if (next==='inventory' || next==='decor') renderCatalog();
   pause();
 }
@@ -1583,8 +1942,14 @@ function openSettings() {
   $('#target-light').hidden=true;
   openOverlay('settings');
 }
+$('#mouse-menu').onclick=openSettings;
 document.body.dataset.overlay=overlay;
 function interactWithTarget() {
+  if (interactWithVisitor()) return;
+  if (mode==='pet') {
+    renderCatMenu();
+    return openOverlay('cat');
+  }
   if (mode==='place' || mode==='paint') {
     const hit=hits(visibleTargets())[0];
     const target=hit && rootOf(hit.object);
@@ -1622,6 +1987,20 @@ $('#lamp-strength').oninput = event => {
 document.addEventListener('keydown', event => {
   if (variantDialog.open) return;
   if (!document.body.classList.contains('started')) return;
+  const letterKey=/^(Digit|Numpad)7$/.test(event.code);
+  if (letterDialog.open) {
+    if (!event.repeat && (event.code==='Escape' || letterKey)) {
+      event.preventDefault();
+      closeLetter();
+    }
+    return;
+  }
+  if (letterKey && !event.repeat && proposal.stage==='received' &&
+      !event.target.closest?.('input,textarea,select,[contenteditable]')) {
+    event.preventDefault();
+    showLetter();
+    return;
+  }
   if (!event.repeat && event.code === 'Tab' && !event.shiftKey) {
     event.preventDefault();
     if (!playing && overlay === 'inventory') { document.activeElement?.blur(); resume(); }
@@ -1629,6 +2008,7 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (event.code === 'Escape' && !event.repeat) {
+    if (document.pointerLockElement === canvas) return;
     if (playing || overlay!=='settings') openSettings();
     else { document.activeElement?.blur(); resume(); }
     return;
@@ -1658,14 +2038,6 @@ document.addEventListener('keydown', event => {
     equip(toolKey,slots.indexOf(toolKey));
   }
   if (event.code === 'KeyR') angle += (event.shiftKey ? -1 : 1) * Math.PI / 36;
-  if (event.code.startsWith('Arrow')) {
-    event.preventDefault();
-    if (!event.repeat) {
-      const horizontal = Number(event.code==='ArrowRight')-Number(event.code==='ArrowLeft');
-      const vertical = Number(event.code==='ArrowDown')-Number(event.code==='ArrowUp');
-      look(horizontal*32,vertical*32);
-    }
-  }
 });
 document.addEventListener('keyup', event => keySet.delete(event.code));
 window.addEventListener('blur', () => keySet.clear());
@@ -1726,10 +2098,13 @@ let nextFocusUpdate = 0;
 function updateFocus(timestamp) {
   if (!playing || timestamp < nextFocusUpdate) return;
   nextFocusUpdate = timestamp + 130;
-  let text = '';
-  if (ghost) {
-    if (ghost.visible) text = valid ? 'Yerleştir · R döndür' : placementHint;
-  } else {
+  const visitor=visitorAction();
+  let text = visitor==='letter' ? 'E · Mektubu al' : visitor==='door' ? 'E · Giriş kapısını aç' : '';
+  if (!text && ghost) {
+    if (ghost.visible) text = valid
+      ? snappedPlacement ? 'Hizalandı · Sol tık yerleştir' : 'Sol tık yerleştir · R döndür · Sağ tıkı tut: yapıştır'
+      : placementHint;
+  } else if (!text) {
     const extras = catArrived && !carryingCat ? [...dirt,cat.group] : dirt;
     const hit = hits(visibleTargets(extras))[0];
     if (hit) {
@@ -1759,42 +2134,39 @@ const timer = new THREE.Timer();
 timer.connect(document);
 renderer.setAnimationLoop(timestamp => {
   timer.update(timestamp);
-  const dt = Math.min(timer.getDelta(), .05);
+  const frameSeconds = timer.getDelta();
+  const dt = Math.min(frameSeconds, .05);
   for (const hinge of doors) {
     const door = hinge.userData.door;
     if (hinge.rotation.y === door.angle) continue;
     const delta = door.angle - hinge.rotation.y;
-    hinge.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), 4.5 * dt);
+    hinge.rotation.y = Math.abs(delta)<.003 ? door.angle :
+      THREE.MathUtils.damp(hinge.rotation.y,door.angle,9,dt);
     door.bounds.setFromObject(hinge);
   }
   if (playing) {
+    if (lastMousePoint && document.pointerLockElement !== canvas) {
+      const edge = 32;
+      const turnLeft = Math.max(0, 1 - lastMousePoint.x / edge);
+      const turnRight = Math.max(0, 1 - (innerWidth - lastMousePoint.x) / edge);
+      look((turnRight - turnLeft) * 660 * dt, 0);
+    }
+    camera.rotation.x=reducedMotion ? lookTarget.x : THREE.MathUtils.damp(camera.rotation.x,lookTarget.x,58,dt);
+    camera.rotation.y=reducedMotion ? lookTarget.y : THREE.MathUtils.damp(camera.rotation.y,lookTarget.y,58,dt);
     camera.position.y=THREE.MathUtils.lerp(camera.position.y,crouched?.99:1.59,
       reducedMotion ? 1 : 1-Math.exp(-12*dt));
-    const turn = Number(keySet.has('ArrowRight')) - Number(keySet.has('ArrowLeft'));
-    camera.rotation.y -= turn * dt * 1.8;
-    const tilt = Number(keySet.has('ArrowUp')) - Number(keySet.has('ArrowDown'));
-    camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + tilt * dt * 1.35, -1.49, 1.49);
     walk(dt);
-    checkPlacement();
-    if (!catArrived) elapsed += dt;
-    if (!catArrived && elapsed >= 95) {
-      catArrived = true;
-      const positions = [[1.45, entranceZ], [1.8, entranceZ + 1.35], [3.1, entranceZ + .7]];
-      const [x, z] = positions.find(([x, z]) => !blocked(x, z)) ?? positions[0];
-      cat.group.position.set(x, 0, z);
-      cat.group.rotation.y = Math.PI / 2;
-      scene.add(cat.group);
-      message('Kapıda minik bir misafir var!');
-      save();
-    }
+    checkPlacement(dt);
   }
+  updateProposal(dt,Math.min(frameSeconds,.25),timestamp);
   updateCat(dt, timestamp);
   updateFeedback(dt);
   animatePetHand(timestamp);
   if (playing && brushStroke) traceBrush(hits(visibleTargets())[0]);
   updateFocus(timestamp);
   const status = performance.now() < noticeUntil ? notice :
-    (catArrived ? (carryingCat ? 'Kedi kucağında' : 'Kedi evde') : '');
+    proposal.stage==='door' ? (entranceDoor?.userData.door.open ? 'Minik misafir girişte bekliyor' : 'Kapı çaldı · Girişe bak ve E’ye bas') :
+      catArrived ? (carryingCat ? 'Kedi kucağında' : 'Kedi evde') : '';
   if ($('#status').textContent !== status) $('#status').textContent = status;
   if (opening) {
     openingCat.animate(dt,timestamp / 1000,false,false,false);

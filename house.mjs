@@ -33,6 +33,55 @@ function surfaceTexture(wood = false) {
   return texture;
 }
 
+function decorateEntrance(scene) {
+  const porch = new THREE.Group();
+  porch.position.z = entranceZ;
+  scene.add(porch);
+  const mat = block(.46, .025, .93, '#947165');
+  mat.position.set(-.34, .002, 0);
+  mat.receiveShadow = true;
+  porch.add(mat);
+  for (const z of [-.37, -.31, .31, .37]) {
+    const stripe = block(.41, .002, .018, '#e5c9a4');
+    stripe.position.set(-.34, .015, z);
+    porch.add(stripe);
+  }
+  const petal = new THREE.IcosahedronGeometry(1, 0);
+  const potGeometry = new THREE.CylinderGeometry(.205, .148, .24, 9);
+  const soilGeometry = new THREE.CylinderGeometry(.183, .183, .03, 9);
+  const sage = new THREE.MeshStandardMaterial({color: '#789573', roughness: .95, flatShading: true});
+  const soil = new THREE.MeshStandardMaterial({color: '#7e6059', roughness: 1});
+  const ceramic = new THREE.MeshStandardMaterial({color: '#d59b87', roughness: .82, flatShading: true});
+  const blooms = ['#f2dba1', '#dba6b4', '#e7b78f'].map(color =>
+    new THREE.MeshStandardMaterial({color, roughness: .91, flatShading: true}));
+  for (const side of [-1, 1]) {
+    const pot = new THREE.Group();
+    pot.position.set(-.41, -.1, side * .96);
+    porch.add(pot);
+    const planter = new THREE.Mesh(potGeometry, ceramic);
+    planter.position.y = .12;
+    planter.castShadow = true;
+    pot.add(planter);
+    const fill = new THREE.Mesh(soilGeometry, soil);
+    fill.position.y = .23;
+    pot.add(fill);
+    for (const [index, x, z, height] of [[0, -.09, -.055, .47], [1, .012, .069, .56], [2, .10, -.016, .42]]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.01, .015, height - .22, 5), sage);
+      stem.position.set(x, (height + .22) / 2, z);
+      pot.add(stem);
+      const leaf = new THREE.Mesh(petal, sage);
+      leaf.position.set(x + .05 * side, height - .09, z);
+      leaf.scale.set(.082, .036, .027);
+      leaf.rotation.z = .46 * side;
+      pot.add(leaf);
+      const bloom = new THREE.Mesh(petal, blooms[(index + Number(side > 0)) % blooms.length]);
+      bloom.position.set(x, height, z);
+      bloom.scale.set(.068, .053, .074);
+      pot.add(bloom);
+    }
+  }
+}
+
 export function buildHouse(scene, colors) {
   const walls = [];
   const colliders = [];
@@ -110,8 +159,9 @@ export function buildHouse(scene, colors) {
       hinge.add(knob);
     }
     const closedAngle = horizontal ? 0 : -Math.PI / 2;
+    const openAngle = closedAngle + (id === 'west' ? -Math.PI / 2 : Math.PI / 2);
     hinge.rotation.y = closedAngle;
-    hinge.userData.door = {closedAngle, open: false, angle: closedAngle, bounds: new THREE.Box3()};
+    hinge.userData.door = {id, closedAngle, openAngle, open: false, angle: closedAngle, bounds: new THREE.Box3()};
     scene.add(hinge);
     hinge.userData.door.bounds.setFromObject(hinge);
     doors.push(hinge);
@@ -179,6 +229,7 @@ export function buildHouse(scene, colors) {
     stone.position.set(-.34 - step * .66, -.054, entranceZ);
     scene.add(stone);
   }
+  decorateEntrance(scene);
   for (const [x, z, height] of [[-4.1, entranceZ - 2.2, 2.7], [-5.8, entranceZ + 1.6, 3.7],
     [-8.7, entranceZ - .6, 3.2], [-9.7, entranceZ + 3.2, 4.1]]) {
     const trunk = block(.22, height * .53, .22, '#968068');

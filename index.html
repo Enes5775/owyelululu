@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#302721">
+<title>Oyna</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="Evin birinci şahıs görünümü"></canvas>
+<header><span id="status" aria-live="polite"></span></header>
+<div id="crosshair" aria-hidden="true"></div>
+<div id="focus-label" hidden></div>
+<div id="hud">
+<div id="clean-summary">
+  <strong>Temizlik</strong><span id="clean-count"></span>
+  <progress id="clean-progress" aria-label="Temizlik ilerlemesi"></progress>
+  <span id="clean-remaining"></span>
+</div>
+<div id="equipped" aria-live="polite"></div>
+<nav id="hotbar" aria-label="Hızlı erişim yuvaları"></nav>
+</div>
+<aside id="panel">
+  <h2 id="panel-title">Ayarlar</h2>
+  <div id="options">
+    <div id="photo-options">
+      <p id="photo-frame-name"></p>
+      <label>Fotoğraf seç <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+      <button id="remove-photo" type="button">Fotoğrafı çıkar</button>
+      <p id="photo-message" role="status"></p>
+    </div>
+    <div id="target-light" hidden>
+      <strong id="target-light-name"></strong>
+      <label>Işık rengi <input id="target-tint" aria-label="Seçili lambanın rengi" type="color"></label>
+      <label>Işık şiddeti <input id="lamp-strength" type="range" min="0" max="100" step="1"><output id="lamp-strength-value"></output></label>
+    </div>
+    <button id="undo" disabled>Geri al · Z</button>
+    <label id="align-option"><input type="checkbox" id="align"> 10 cm hizalama</label>
+    <details id="journal"><summary>Yerleşme defteri <span id="journal-count"></span></summary><ul id="tasks"></ul></details>
+    <label>Atmosfer <select id="mood"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option></select></label>
+    <label>Fare <input id="sensitivity" aria-label="Fare hassasiyeti" type="range" min="40" max="180" value="100"></label>
+    <label>Ses <input id="volume" aria-label="Ses düzeyi" type="range" min="0" max="100" value="80"></label>
+    <label>Adım <input id="step-volume" aria-label="Adım sesi düzeyi" type="range" min="0" max="100" value="75"></label>
+    <label>Kedi <input id="cat-volume" aria-label="Kedi sesi düzeyi" type="range" min="0" max="100" value="80"></label>
+    <label>Grafik <select id="graphics"><option value="quality">Kalite</option><option value="light">Akıcı</option></select></label>
+    <div id="paint-option"><label>Özel renk <input id="color" type="color" value="#d4a8bd"></label><div id="swatches" aria-label="Renk paleti"></div><label>Fırça genişliği <input id="brush-size" type="range" min="12" max="65" value="32"></label></div>
+    <div id="item-option">
+      <div id="catalog-search-row">
+        <input type="search" id="item-search" aria-label="Tüm eşyalarda ara" placeholder="Eşya ara">
+        <button type="button" id="moon-collection">☾ Ay Tavşanı</button>
+      </div>
+      <div id="slot-actions">
+        <label>Yuvaya ata <select id="assign-slot" aria-label="Yuvaya ata"><option value="">Doğrudan seç</option></select></label>
+        <button id="return-slot" disabled>Yuvayı boşalt</button>
+      </div>
+      <div id="catalog-grid" aria-label="Eşyalar"></div>
+      <div id="inventory-return">Yuvadan kaldırmak için buraya bırak</div>
+    </div>
+  </div>
+  <p id="hint"></p>
+  <button id="resume">Eve dön</button>
+</aside>
+<section id="intro">
+  <button id="start" disabled><span aria-hidden="true">☾</span> Oyna</button>
+  <p id="loading" role="status">Ev yükleniyor…</p>
+</section>
+<dialog id="variant-dialog" aria-labelledby="variant-title">
+  <div id="variant-heading"><h2 id="variant-title"></h2><form method="dialog"><button>Kapat</button></form></div>
+  <div id="variant-list"></div>
+</dialog>
+<div id="touch">
+  <div id="directions"><button data-key="KeyW" aria-label="İleri">↑</button><button data-key="KeyA" aria-label="Sol">←</button><button data-key="KeyS" aria-label="Geri">↓</button><button data-key="KeyD" aria-label="Sağ">→</button></div>
+  <div><button id="turn">Döndür</button><button id="action">Uygula</button><button id="interact">Etkileş</button><button id="crouch" aria-pressed="false">Eğil</button><button id="call-cat">Kediyi çağır</button><button id="carry">Kucağa al / bırak</button><button id="menu">Ayarlar</button></div>
+</div>
+<script type="module">
+import('./game.mjs').catch(error => {
+  document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
+  console.error(error);
+});
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs';
-import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily} from './furniture.mjs';
-import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs';
+import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs?v=final-2';
+import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily} from './furniture.mjs?v=final-2';
+import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs?v=final-2';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#view');

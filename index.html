@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#302721">
 <title>Oyna</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=final-2">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -97,7 +97,7 @@
   <div><button id="turn">Döndür</button><button id="action">Uygula</button><button id="interact">Etkileş</button><button id="crouch" aria-pressed="false">Eğil</button><button id="call-cat">Kediyi çağır</button><button id="carry">Kucağa al / bırak</button><button id="menu">Ayarlar</button></div>
 </div>
 <script type="module">
-import('./game.mjs').catch(error => {
+import('./game.mjs?v=final-2').catch(error => {
   document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
   console.error(error);
 });

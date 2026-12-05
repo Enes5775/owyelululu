@@ -161,11 +161,12 @@ function catalogId(key) {
   return key.startsWith('mint') ? `decor-${key}` : `kenney-${key}`;
 }
 
-export function registerImportedModels(catalog, wallMountHeights, floorTextiles) {
+export function registerImportedModels(catalog, wallMountHeights, floorTextiles, lightingKinds) {
   for (const [key, label, , style] of models) {
     const id = catalogId(key);
     if (!assets.has(id)) continue;
     catalog[id] = label;
+    if (style === 'light' || style === 'walllight') lightingKinds.add(id);
     if (style === 'wall' || style === 'walllight') wallMountHeights[id] = style === 'walllight' ? 1.49 : 1.35;
     if (style === 'rug') floorTextiles.add(id);
   }

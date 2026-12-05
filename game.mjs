@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs?v=final-2';
-import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily} from './furniture.mjs?v=final-2';
-import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs?v=final-2';
+import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily, lightingKinds} from './furniture.mjs?v=lights-1';
+import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs?v=lights-1';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#view');
@@ -68,14 +68,19 @@ setSoundVolume(Number(volume.value)/100);
 const tools = {
   clean:{name:'Temizlik',icon:'✦',description:'Kutuları ve atıkları topla.'},
   place:{name:'Dekor',icon:'▦',description:'Envanterden seçtiğin eşyayı yerleştir.'},
+  lights:{name:'Işık',icon:'☼',description:'E ile ışık kataloğunu aç ve lambaları ayrı ayrı ayarla.'},
   paint:{name:'Boya',icon:'◒',description:'Duvar, lamba ve kumaş rengini değiştir.'},
   move:{name:'Taşı',icon:'✥',description:'Yerleştirilmiş bir eşyayı taşı.'},
   remove:{name:'Kaldır',icon:'↶',description:'Eşyayı sahneden kaldır. Z ile geri alabilirsin.'},
   pet:{name:'Kedi',icon:'♥',description:'Kediye yaklaş ve onu sev.'},
 };
 const isEntry = id => Object.hasOwn(tools,id) || Object.hasOwn(catalog,id);
-const slots = saved.hotbarVersion >= 1 ? Array.from({length:6},(_,i) => isEntry(saved.slots?.[i]) ? saved.slots[i] : null) :
+const oldSlots = saved.hotbarVersion >= 1 && Array.isArray(saved.slots) ? saved.slots :
   ['clean','place','paint','move','remove','pet'];
+const slots = (saved.hotbarVersion >= 2 ? oldSlots : [...oldSlots.slice(0,2),'lights',...oldSlots.slice(2,6)])
+  .slice(0,7).map(id => isEntry(id) ? id : null);
+while (slots.length < 7) slots.push(null);
+slots[2]='lights';
 let selectedSlot = slots.indexOf('clean');
 let overlay = 'settings';
 const colors = saved.colors ?? {};
@@ -288,7 +293,7 @@ function save() {
   updateJournal();
   const data = {
     layout: 2, installedLights: true, colors, paintedStrokes, cleaned: [...cleaned], proposal,
-    slots, hotbarVersion:1, blueprint:selectedItem, mood:mood.value, volume:Number(volume.value), graphics:graphics.value,
+    slots, hotbarVersion:2, blueprint:selectedItem, mood:mood.value, volume:Number(volume.value), graphics:graphics.value,
     cat: catArrived ? (carryingCat ? catBeforeCarry : cat.group.position.toArray()) : null,
     meals:catMeals, stepVolume:Number(stepVolume.value), catVolume:Number(catVolume.value),
     items: items.map(({mesh}) => ({
@@ -340,6 +345,7 @@ const hints = {
   clean: 'Kutuyu, kâğıdı veya ambalajı hedefleyip topla.',
   paint: 'Rengi seç, sonra bir lambaya, yatağa veya duvara bakıp uygula.',
   place: 'Bir yüzeye bak ve eşyayı yerleştir.',
+  lights: 'E ile ışık kataloğunu aç. Bir lambayı hedeflersen onun ayarları da görünür.',
   move: 'Eşyaya bakıp al, sonra yeni yerine bırak.',
   remove: 'Kaldırmak istediğin eşyaya bak ve uygula.',
   pet: 'C ile kediyi çağır. Kediye bakıp tıklayarak sev. G ile kucağına al ya da yere bırak.',
@@ -572,6 +578,7 @@ function thumbnail(kind) {
 const preferredVariants = new Map();
 const variantDialog = $('#variant-dialog');
 function selectCatalogItem(kind) {
+  if (overlay==='lights') return selectLightModel(kind);
   if ($('#assign-slot').value !== '' && overlay==='inventory') {
     assignSlot(Number($('#assign-slot').value),kind);
     return;
@@ -602,18 +609,19 @@ function openVariants(family,selected) {
 }
 function renderCatalog() {
   const query = $('#item-search').value.trim().toLocaleLowerCase('tr');
-  const all = overlay==='decor' ? Object.keys(catalog) : [...Object.keys(tools),...Object.keys(catalog)];
+  const all = overlay==='lights' ? [...lightingKinds].filter(id => Object.hasOwn(catalog,id)) :
+    overlay==='decor' ? Object.keys(catalog) : [...Object.keys(tools),...Object.keys(catalog)];
   const matches = all.filter(id => entryName(id).toLocaleLowerCase('tr').includes(query));
   const cards = new Map();
   for (const id of matches) {
-    const familyId=itemColorFamily.get(id);
+    const familyId=overlay==='lights' ? null : itemColorFamily.get(id);
     const key=familyId ? 'family:'+familyId : id;
     if (!cards.has(key)) cards.set(key,id);
     if (familyId && (preferredVariants.get(familyId) ?? selectedItem)===id) cards.set(key,id);
   }
   const entries = [...cards.values()].map(kind => {
     const button = document.createElement('button');
-    const family = colorFamilies.get(itemColorFamily.get(kind));
+    const family = overlay==='lights' ? null : colorFamilies.get(itemColorFamily.get(kind));
     button.textContent = family?.label ?? entryName(kind);
     if (tools[kind]) button.prepend(entryIcon(kind));
     else {
@@ -634,7 +642,7 @@ function renderCatalog() {
       event.dataTransfer.effectAllowed='copy';
       event.dataTransfer.setData('application/x-home-entry',kind);
     };
-    button.setAttribute('aria-pressed', String(kind === selectedItem));
+    button.setAttribute('aria-pressed', String(kind === (overlay==='lights' ? lightDraft?.kind : selectedItem)));
     button.onclick = () => selectCatalogItem(kind);
     if (!family) return button;
     const showColors=event => {event.preventDefault();openVariants(family,kind);};
@@ -671,7 +679,7 @@ function queuePreviews() {
 }
 function processPreviews() {
   previewFrame = 0;
-  if (playing || (overlay!=='decor' && overlay!=='inventory')) return;
+  if (playing || !['decor','inventory','lights'].includes(overlay)) return;
   const grid=$('#catalog-grid');
   const viewport=grid.getBoundingClientRect();
   const onScreen=[];
@@ -708,7 +716,7 @@ $('#moon-collection').onclick = () => {
 };
 renderCatalog();
 function assignSlot(index,kind) {
-  if (!isEntry(kind) || !Number.isInteger(index) || index<0 || index>=slots.length) return;
+  if (!isEntry(kind) || !Number.isInteger(index) || index<0 || index>=slots.length || index===2 || kind==='lights') return;
   slots[index] = kind;
   if (selectedSlot===index) selectedSlot=-1;
   renderSlots();
@@ -718,7 +726,7 @@ function assignSlot(index,kind) {
 }
 function selectSlot(index) {
   if (!playing) return;
-  if (index===selectedSlot) return;
+  if (index===selectedSlot && mode===slots[index]) return;
   equip(slots[index],index);
   save();
 }
@@ -747,12 +755,12 @@ function entryIcon(id) {
   return icon;
 }
 const slotPicker = $('#assign-slot');
-for (let i=0;i<slots.length;i++) slotPicker.add(new Option(String(i+1),String(i)));
+for (let i=0;i<slots.length;i++) if (i!==2) slotPicker.add(new Option(String(i+1),String(i)));
 slotPicker.onchange = () => {
   $('#return-slot').disabled = slotPicker.value==='' || !slots[Number(slotPicker.value)];
 };
 function clearSlot(index) {
-  if (!slots[index]) return;
+  if (index===2 || !slots[index]) return;
   slots[index]=null;
   if (selectedSlot===index) selectedSlot=-1;
   renderSlots();
@@ -764,7 +772,7 @@ $('#inventory-return').ondragover=event => event.preventDefault();
 $('#inventory-return').ondrop=event => {
   event.preventDefault();
   const index=event.dataTransfer.getData('application/x-home-slot');
-  if (/^[0-5]$/.test(index)) clearSlot(Number(index));
+  if (/^[0-6]$/.test(index)) clearSlot(Number(index));
 };
 function renderSlots() {
   $('#hotbar').replaceChildren(...slots.map((kind,index) => {
@@ -781,7 +789,7 @@ function renderSlots() {
       if (playing) selectSlot(index);
       else {slotPicker.value=String(index);slotPicker.onchange();}
     };
-    button.draggable=!!kind;
+    button.draggable=!!kind && index!==2;
     button.ondragstart=event => {
       event.dataTransfer.effectAllowed='move';
       event.dataTransfer.setData('application/x-home-slot',String(index));
@@ -790,8 +798,9 @@ function renderSlots() {
     button.ondrop = event => {
       event.preventDefault();
       const source=event.dataTransfer.getData('application/x-home-slot');
-      if (/^[0-5]$/.test(source)) {
+      if (/^[0-6]$/.test(source)) {
         const from=Number(source);
+        if (from===2 || index===2) return;
         [slots[from],slots[index]]=[slots[index],slots[from]];
         if (selectedSlot===from) selectedSlot=index;
         else if (selectedSlot===index) selectedSlot=from;
@@ -816,7 +825,7 @@ function clearGhost() {
 }
 function updateGhost() {
   clearGhost();
-  const kind = mode === 'place' ? selectedItem : held?.mesh.userData.kind;
+  const kind = mode === 'lights' ? lightDraft?.kind : mode === 'place' ? selectedItem : held?.mesh.userData.kind;
   if (!kind) return;
   ghost = furniture(kind);
   ghost.userData.baseY=new THREE.Box3().setFromObject(ghost).min.y;
@@ -1014,25 +1023,31 @@ function blocksFurniturePlacement(a, b) {
     return shared > narrower * .5 + .002;
   });
 }
+const supportNormalMatrix = new THREE.Matrix3();
+const supportNormal = new THREE.Vector3();
+function isTopSurface(hit) {
+  return supportNormal.copy(hit.face.normal)
+    .applyNormalMatrix(supportNormalMatrix.getNormalMatrix(hit.object.matrixWorld)).y >= .55;
+}
 function checkPlacement(dt) {
   if (!ghost) return;
   snappedPlacement = false;
-  const kind = held?.mesh.userData.kind ?? selectedItem;
+  const kind = held?.mesh.userData.kind ?? (mode==='lights' ? lightDraft?.kind : selectedItem);
   const overhead = kind === 'ceiling';
   const height = wallMountHeights[kind];
   const mounted = !!height;
   const surfaceHits = hits(visibleTargets(overhead ? [ceiling] : []));
   let hit = surfaceHits[0];
   const mountSurface = hit && walls.includes(hit.object) && Math.abs(hit.face.normal.y) < .1;
-  const floorOnly=kind==='catBowl' || kind==='catCushion';
-  if (!mounted && !overhead && hit && hit.face.normal.y <= .75 &&
+  if (!mounted && !overhead && hit && !isTopSurface(hit) &&
       items.some(item => item.mesh === rootOf(hit.object))) {
     const roomSurface = surfaceHits.find(({object}) =>
       object === floor || walls.includes(object) || doors.includes(rootOf(object)));
     if (roomSurface?.object === floor) hit = roomSurface;
   }
-  const supported=!!(hit && (mounted ? mountSurface : overhead ? hit.object===ceiling :
-    floorOnly ? hit.object===floor : hit.face.normal.y>.75));
+  const support = hit && items.find(item => item.mesh === rootOf(hit.object));
+  const stacked = !mounted && !overhead && !!support && isTopSurface(hit);
+  const supported=!!(hit && (mounted ? mountSurface : overhead ? hit.object===ceiling : hit.object===floor || stacked));
   ghost.visible=true;
   valid = false;
   if (!supported) {
@@ -1046,7 +1061,7 @@ function checkPlacement(dt) {
     ghost.rotation.y=mounted?camera.rotation.y:angle;
     targetBounds.setFromObject(ghost);
     placementHint=mounted?'Monte etmek için duvara bak':overhead?'Monte etmek için tavana bak':
-      floorOnly?'Yere bak':'Yerleştirmek için zemine veya bir eşyanın üstüne bak';
+      'Yerleştirmek için zemine veya bir eşyanın üstüne bak';
     showPlacement(dt);
     return;
   }
@@ -1074,7 +1089,8 @@ function checkPlacement(dt) {
     if (overlaps(targetBounds,playerBounds)) return 'Bir adım geri çekil';
     if (colliders.some(box => overlaps(targetBounds,box))) return 'Duvara çarpıyor';
     if (doors.some(door => overlaps(targetBounds,door.userData.door.bounds))) return 'Kapının önünden uzaklaştır';
-    if (items.some(item => item !== held && blocksFurniturePlacement(targetBounds,item.bounds))) {
+    if (items.some(item => item !== held && (!stacked || item !== support) &&
+        blocksFurniturePlacement(targetBounds,item.bounds))) {
       return 'Eşyalar fazla iç içe';
     }
     return '';
@@ -1600,6 +1616,7 @@ function act() {
   }
   if (mode==='empty') return message('Bir araç seç veya Tab ile envanteri aç.');
   if (mode==='place' && !selectedItem) return openCatalog();
+  if (mode==='lights' && !ghost) return interactWithTarget();
   if (mode === 'pet') return selectedToy ? playWithToy() : petCat();
   if (ghost) {
     checkPlacement();
@@ -1623,7 +1640,8 @@ function act() {
       held = null;
       updateGhost();
     } else {
-      const placed = addItem(selectedItem, ghost.position.toArray(), ghost.rotation.y);
+      const draft = mode==='lights' ? lightDraft : null;
+      const placed = addItem(draft?.kind ?? selectedItem, ghost.position.toArray(), ghost.rotation.y,draft?.tint,draft?.strength);
       remember('Yerleştirme', () => {
         scene.remove(placed.mesh);
         items.splice(items.indexOf(placed),1);
@@ -1871,6 +1889,7 @@ window.addEventListener('blur', () => { snapHeld = false; });
 window.addEventListener('pointercancel', () => { snapHeld = false; });
 canvas.addEventListener('contextmenu', event => event.preventDefault());
 let catalogLight;
+let lightDraft;
 let editingFrame;
 let photoRequest=0;
 function openPhotoFrame(frame) {
@@ -1930,8 +1949,8 @@ $('#remove-photo').onclick=() => {
 function openOverlay(next) {
   overlay=next;
   document.body.dataset.overlay=next;
-  $('#panel-title').textContent = {inventory:'Envanter',decor:'Dekor',paint:'Boya',settings:'Ayarlar',photo:'Fotoğraf çerçevesi',cat:'Kediyle vakit geçir'}[next];
-  if (next==='inventory' || next==='decor') renderCatalog();
+  $('#panel-title').textContent = {inventory:'Envanter',decor:'Dekor',lights:'Işık kataloğu',paint:'Boya',settings:'Ayarlar',photo:'Fotoğraf çerçevesi',cat:'Kediyle vakit geçir'}[next];
+  if (['inventory','decor','lights'].includes(next)) renderCatalog();
   pause();
 }
 function openCatalog() {
@@ -1946,6 +1965,19 @@ $('#mouse-menu').onclick=openSettings;
 document.body.dataset.overlay=overlay;
 function interactWithTarget() {
   if (interactWithVisitor()) return;
+  if (mode==='lights') {
+    const hit=hits(visibleTargets())[0];
+    const target=hit && rootOf(hit.object);
+    catalogLight=hit?.distance<=2.4 && target.children.some(part => part.isPointLight) ? target : null;
+    lightDraft=null;
+    updateGhost();
+    $('#item-search').value='';
+    if (catalogLight) {
+      const color=catalogLight.children.find(part => part.isPointLight).color;
+      showLightSettings(catalogLight.userData.kind,'#'+color.getHexString(),catalogLight.userData.strength,false);
+    } else $('#target-light').hidden=true;
+    return openOverlay('lights');
+  }
   if (mode==='pet') {
     renderCatMenu();
     return openOverlay('cat');
@@ -1957,37 +1989,63 @@ function interactWithTarget() {
   }
   if (mode==='place') return openOverlay('decor');
   if (mode!=='paint') return interact();
-  const hit = hits(visibleTargets())[0];
-  const target = hit && rootOf(hit.object);
-  const light = hit && hit.distance <= 2.4 && target.children.find(part => part.isPointLight);
-  catalogLight = light ? target : null;
-  $('#target-light').hidden = !light;
-  if (light) {
-    $('#target-light-name').textContent = catalog[target.userData.kind];
-    $('#target-tint').value = '#' + light.color.getHexString();
-    const strength = Math.round(target.userData.strength*100);
-    $('#lamp-strength').value = strength;
-    $('#lamp-strength-value').textContent = strength+'%';
-  }
   openOverlay('paint');
 }
+function showLightSettings(kind,tint,strength,draft) {
+  $('#target-light').hidden=false;
+  $('#target-light-name').textContent=catalog[kind];
+  $('#target-tint').value=tint;
+  $('#lamp-strength').value=Math.round(strength*100);
+  $('#place-light').hidden=!draft;
+}
+function selectLightModel(kind) {
+  if (lightDraft?.kind===kind) return;
+  const model=furniture(kind);
+  const light=model.children.find(part => part.isPointLight);
+  if (!light) { disposeItem(model); return; }
+  lightDraft={kind,tint:'#'+light.color.getHexString(),strength:.8};
+  catalogLight=null;
+  disposeItem(model);
+  showLightSettings(kind,lightDraft.tint,lightDraft.strength,true);
+  for (const card of $('#catalog-grid').querySelectorAll('button[aria-pressed]')) {
+    card.setAttribute('aria-pressed',String(card.textContent===catalog[kind]));
+  }
+}
+$('#place-light').onclick=() => {
+  if (!lightDraft) return;
+  updateGhost();
+  resume();
+};
 $('#target-tint').onchange = event => {
+  if (lightDraft && overlay==='lights') {
+    lightDraft.tint=event.target.value;
+    return;
+  }
   if (!catalogLight || !items.some(item => item.mesh === catalogLight)) return;
   tintItem(catalogLight,event.target.value);
   updateLighting();
   save();
 };
 $('#lamp-strength').oninput = event => {
+  if (event.target.value==='') return;
+  const strength=THREE.MathUtils.clamp(Number(event.target.value),0,100)/100;
+  if (lightDraft && overlay==='lights') {
+    lightDraft.strength=strength;
+    return;
+  }
   if (!catalogLight || !items.some(item => item.mesh===catalogLight)) return;
-  catalogLight.userData.strength=Number(event.target.value)/100;
-  $('#lamp-strength-value').textContent=event.target.value+'%';
+  catalogLight.userData.strength=strength;
   updateLighting();
   save();
+};
+$('#lamp-strength').onchange = event => {
+  const strength=lightDraft?.strength ?? catalogLight?.userData.strength;
+  if (strength!==undefined) event.target.value=Math.round(strength*100);
 };
 document.addEventListener('keydown', event => {
   if (variantDialog.open) return;
   if (!document.body.classList.contains('started')) return;
-  const letterKey=/^(Digit|Numpad)7$/.test(event.code);
+  const letterKey=/^(Digit|Numpad)8$/.test(event.code);
   if (letterDialog.open) {
     if (!event.repeat && (event.code==='Escape' || letterKey)) {
       event.preventDefault();
@@ -2032,7 +2090,7 @@ document.addEventListener('keydown', event => {
   if (event.code === 'KeyQ' && !event.repeat) {
     openSettings();
   }
-  if (!event.repeat && /^(Digit|Numpad)[1-6]$/.test(event.code)) selectSlot(Number(event.code.at(-1))-1);
+  if (!event.repeat && /^(Digit|Numpad)[1-7]$/.test(event.code)) selectSlot(Number(event.code.at(-1))-1);
   const toolKey = {KeyT:'clean',KeyB:'paint',KeyV:'move',KeyX:'remove'}[event.code];
   if (toolKey && !event.repeat) {
     equip(toolKey,slots.indexOf(toolKey));
@@ -2116,7 +2174,7 @@ function updateFocus(timestamp) {
         if (root.userData.photoSurface && hit.distance < 2.4) text = 'E · Fotoğrafı düzenle';
         else if (root.userData.feed && hit.distance < 2.4) text = root.userData.feed.visible ? 'Mama kabı dolu' : 'E · Mama koy';
         else if (root.userData.kind === 'musicBox' && hit.distance < 2.4) text = 'E · Müzik kutusunu çal';
-        else if (hit.distance < 2.4 && root.children.some(part => part.isPointLight)) text = 'E · Işık rengini ayarla';
+        else if (hit.distance < 2.4 && root.children.some(part => part.isPointLight)) text = mode==='lights' ? 'E · Bu ışığı ayarla' : '3 → E · Işığı ayarla';
         else text = catalog[root.userData.kind];
       }
       else if (mode === 'paint' && paintWallHit(hit) && hit.distance<=3.4) text = 'Sol tıkı basılı tut · Fırçayı gezdir';

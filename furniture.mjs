@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {block} from './house.mjs';
-import {registerImportedModels, importedFurniture} from './kenney.mjs';
+import {registerImportedModels, importedFurniture} from './kenney.mjs?v=lights-1';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 let linenTexture;
@@ -307,7 +307,13 @@ for (const [slug,name,recipe] of handcraftedModels) {
   if (['piknik-hasiri','yaprak-hali','ay-tavsani-hali','kilim-yildiz','kedi-pati-paspas'].includes(slug)) floorTextiles.add(id);
 }
 
-registerImportedModels(catalog, wallMountHeights, floorTextiles);
+export const lightingKinds = new Set([
+  'ceiling','lamp','reading','blossom','globe','candle','lantern','mushroom',
+  'amberCandle','petalCandle','paperLantern','pearlLamp','moonLight','houseLight','tulipLight',
+  ...[...lightModels].map(slug => 'crafted-'+slug),
+  ...[...collectionModels].filter(([,model]) => ['lamp','candle'].includes(model.type)).map(([id]) => id),
+]);
+registerImportedModels(catalog, wallMountHeights, floorTextiles, lightingKinds);
 
 export function furniture(kind) {
   const imported = importedFurniture(kind);

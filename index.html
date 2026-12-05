@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#302721">
 <title>Oyna</title>
-<link rel="stylesheet" href="./style.css?v=final-2">
+<link rel="stylesheet" href="./style.css?v=lights-1">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -23,8 +23,8 @@
 <div id="equipped" aria-live="polite"></div>
 <div class="hud-slots">
   <nav id="hotbar" aria-label="Hızlı erişim yuvaları"></nav>
-  <button id="proposal-slot" type="button" aria-label="Mektup" aria-keyshortcuts="7" aria-haspopup="dialog" aria-controls="proposal-letter" hidden>
-    <kbd aria-hidden="true">7</kbd>
+  <button id="proposal-slot" type="button" aria-label="Mektup" aria-keyshortcuts="8" aria-haspopup="dialog" aria-controls="proposal-letter" hidden>
+    <kbd aria-hidden="true">8</kbd>
     <span class="letter-envelope" aria-hidden="true"></span>
     <span>Mektup</span>
   </button>
@@ -47,7 +47,8 @@
     <div id="target-light" hidden>
       <strong id="target-light-name"></strong>
       <label>Işık rengi <input id="target-tint" aria-label="Seçili lambanın rengi" type="color"></label>
-      <label>Işık şiddeti <input id="lamp-strength" type="range" min="0" max="100" step="1"><output id="lamp-strength-value"></output></label>
+      <label>Parlaklık <input id="lamp-strength" type="number" min="0" max="100" step="1"> %</label>
+      <button id="place-light" type="button" hidden>Yerleştirmeye geç</button>
     </div>
     <button id="undo" disabled>Geri al · Z</button>
     <label id="align-option"><input type="checkbox" id="align"> 10 cm hizalama</label>
@@ -97,7 +98,7 @@
   <div><button id="turn">Döndür</button><button id="action">Uygula</button><button id="interact">Etkileş</button><button id="crouch" aria-pressed="false">Eğil</button><button id="call-cat">Kediyi çağır</button><button id="carry">Kucağa al / bırak</button><button id="menu">Ayarlar</button></div>
 </div>
 <script type="module">
-import('./game.mjs?v=final-2').catch(error => {
+import('./game.mjs?v=lights-1').catch(error => {
   document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
   console.error(error);
 });

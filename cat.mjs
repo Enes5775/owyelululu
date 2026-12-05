@@ -202,7 +202,7 @@ export function enableSound() {
     }
     audioContext.resume().catch(() => {});
     for (const kind of ['step','purr','door']) {
-      if (!samples.has(kind)) samples.set(kind,fetch(new URL(kind+'.mp3',import.meta.url)).then(response => {
+      if (!samples.has(kind)) samples.set(kind,fetch(new URL(kind==='purr' ? 'purr.mp3?v=10' : kind+'.mp3',import.meta.url)).then(response => {
         if (!response.ok) throw new Error(response.status);
         return response.arrayBuffer();
       }).then(bytes => audioContext.decodeAudioData(bytes)).catch(error => {
@@ -281,8 +281,8 @@ export function footstep(onRug=false) {
   return playSample('step',lastStep*.34,.24,level,onRug?.95:.98+Math.random()*.05);
 }
 const purrVariants = {
-  pet: [0, 3, 4, 7, 8],
-  rest: [1, 4, 5, 6],
+  pet: [0, 3, 4, 7, 8, 9],
+  rest: [1, 4, 5, 6, 9],
   meal: [2, 3, 6, 8],
   greet: [0, 2, 5, 7],
 };

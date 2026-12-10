@@ -1,7 +1,12 @@
+import {PlayerMotion} from './movement.mjs';
 import * as THREE from 'three';
-import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs?v=final-2';
+import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs?v=moon-wardens-1';
 import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily, lightingKinds} from './furniture.mjs?v=lights-1';
-import {createCat, purr, enableSound, houseSound, playMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound} from './cat.mjs?v=lights-1';
+import {createCat, purr, enableSound, houseSound, playMusicBox, stopMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound, doorKnock, dreamCue} from './cat.mjs?v=eclipse-8';
+import {createRedMoon} from './red-moon.mjs?v=moon-wardens-1';
+import {buildCountryside} from './countryside.mjs';
+import {prepareDreamAudio} from './dream-audio.mjs';
+const SHOW_RED_MOON_TEST_BUTTON = true;
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#view');
@@ -23,7 +28,7 @@ Object.assign(daylight.shadow.camera, {left: -10, right: 10, top: 10, bottom: -1
 daylight.shadow.normalBias = .03;
 daylight.shadow.radius = 3;
 scene.add(daylight, daylight.target);
-const camera = new THREE.PerspectiveCamera(68, 1, .045, 65);
+const camera = new THREE.PerspectiveCamera(68, 1, .045, 110);
 camera.rotation.order = 'YXZ';
 camera.position.set(.94, 1.59, entranceZ);
 let crouched=false;
@@ -53,6 +58,11 @@ function load() {
   catch { return {}; }
 }
 const saved = load();
+let dreamUsed=saved.redMoonStarted===true;
+const musicLevel=$('#music-volume'), nightEffects=$('#night-effects');
+musicLevel.value=saved.musicLevel ?? 100;
+nightEffects.checked=saved.nightEffects!==false;
+musicLevel.onchange=nightEffects.onchange=()=>save();
 const stepVolume=$('#step-volume'), catVolume=$('#cat-volume');
 stepVolume.value=saved.stepVolume ?? 75;
 catVolume.value=saved.catVolume ?? 80;
@@ -61,10 +71,28 @@ syncSampleVolumes();
 stepVolume.oninput=catVolume.oninput=() => {syncSampleVolumes();save();};
 const mood = $('#mood'), volume = $('#volume');
 const graphics = $('#graphics');
-graphics.value = saved.graphics === 'light' ? 'light' : 'quality';
+graphics.value = ['light','medium','quality'].includes(saved.graphics) ? saved.graphics : 'quality';
 mood.value = ['day','dusk','night'].includes(saved.mood) ? saved.mood : 'day';
 volume.value = saved.volume ?? 80;
 setSoundVolume(Number(volume.value)/100);
+const raidAnimalVolume=$('#raid-volume-animals');
+raidAnimalVolume.value=saved.raidAnimalVolume??100;
+function syncRaidVolume(){
+  $('#raid-volume-master').value=volume.value;
+  $('#raid-volume-music').value=musicLevel.value;
+  for(const slider of document.querySelectorAll('.raid-audio input')){
+    slider.nextElementSibling.value=slider.value+'%';
+  }
+}
+for(const slider of document.querySelectorAll('.raid-audio input')){
+  slider.oninput=()=>{
+    if(slider.id==='raid-volume-master'){volume.value=slider.value;setSoundVolume(Number(volume.value)/100);}
+    if(slider.id==='raid-volume-music') musicLevel.value=slider.value;
+    syncRaidVolume();
+  };
+  slider.onchange=()=>save();
+}
+syncRaidVolume();
 const tools = {
   clean:{name:'Temizlik',icon:'✦',description:'Kutuları ve atıkları topla.'},
   place:{name:'Dekor',icon:'▦',description:'Envanterden seçtiğin eşyayı yerleştir.'},
@@ -85,6 +113,7 @@ let selectedSlot = slots.indexOf('clean');
 let overlay = 'settings';
 const colors = saved.colors ?? {};
 const {walls, colliders, floor, ceiling, doors} = buildHouse(scene, colors);
+const exterior=buildCountryside(scene);
 const entranceDoor = doors.find(hinge => hinge.userData.door.id === 'west');
 const paintedStrokes = Array.isArray(saved.paintedStrokes) ? saved.paintedStrokes : [];
 const dirtPositions = [[1.9, 6.2], [3.4, 4.8], [7.4, 6.7], [9.3, 4.9], [1.5, 1.5],
@@ -216,32 +245,62 @@ if (!saved.layout) {
   addItem('plant',[12.9,0,9.9],-.25);
   addItem('botanical',[13.66,1.04,8.52],-Math.PI/2);
 }
+const moodSkies=new Map();
+function skyForMood(name,horizon){
+  if(moodSkies.has(name)) return moodSkies.get(name);
+  const canvas=document.createElement('canvas');
+  canvas.width=512; canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const gradient=ctx.createLinearGradient(0,0,0,256);
+  gradient.addColorStop(0,({day:'#6ea9d6',dusk:'#796d9e',night:'#10132c'})[name]);
+  gradient.addColorStop(.49,horizon);
+  gradient.addColorStop(1,name==='night'?'#30273d':'#b89bab');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,512,256);
+  const sky=new THREE.CanvasTexture(canvas);
+  sky.mapping=THREE.EquirectangularReflectionMapping;sky.colorSpace=THREE.SRGBColorSpace;
+  moodSkies.set(name,sky);return sky;
+}
+// Keep the renderer's point-light count stable as furniture is placed or removed.
+const spareBulbs=[];
+let bulbCapacity=0;
+function reserveBulbSlots(count) {
+  bulbCapacity=Math.max(bulbCapacity,8,Math.ceil(count/8)*8);
+  const needed=bulbCapacity-count;
+  while(spareBulbs.length<needed){
+    const bulb=new THREE.PointLight(0,0,.01);
+    spareBulbs.push(bulb);scene.add(bulb);
+  }
+  while(spareBulbs.length>needed) scene.remove(spareBulbs.pop());
+}
 function updateLighting() {
+  let bulbCount=0;
   for (const {mesh} of items) {
     if (!mesh.children.some(part => part.isPointLight)) continue;
     const amount = mesh.userData.strength;
     mesh.traverse(part => {
       if (part.isPointLight) {
+        bulbCount++;
         part.userData.fullPower ??= part.intensity;
         part.intensity = part.userData.fullPower * amount;
       }
       if (part.isMesh && part.material.emissive.getHex()) part.material.emissiveIntensity = .65 * amount;
     });
   }
+  reserveBulbSlots(bulbCount);
   const [sky,sun,ambient,key] = {
-    day:['#ded0d5','#ffe1b6',.69,.98], dusk:['#c499a8','#ffd0a0',.35,.57], night:['#221f37','#c2caff',0,0],
+    day:['#ded0d5','#ffe1b6',.69,.98], dusk:['#c499a8','#ffd0a0',.35,.57], night:['#221f37','#b8c9f4',.055,.24],
   }[mood.value];
   bounce.intensity = ambient;
   daylight.intensity = key;
   daylight.color.set(sun);
-  scene.background.set(sky);
+  scene.background=skyForMood(mood.value,sky);
 }
 updateLighting();
 mood.onchange = () => { updateLighting(); save(); };
 volume.oninput = () => { setSoundVolume(Number(volume.value)/100); save(); };
 function applyQuality() {
   const quality = graphics.value === 'quality';
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality ? 1.6 : 1));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality ? 1.6 : graphics.value==='medium' ? 1.2 : .85));
   renderer.shadowMap.enabled = quality;
 }
 applyQuality();
@@ -270,11 +329,9 @@ for (const [kind,x,y,z] of [['rug',0,0,.03],['nightstand',.42,0,-.35],['mushroom
   prop.traverse(part => { if (part.isMesh) {part.castShadow = true; part.receiveShadow = true;} });
   opening.add(prop);
 }
-let catArrived = !!saved.cat;
-if (catArrived) {
-  cat.group.position.fromArray(savedPosition(saved.cat));
-  scene.add(cat.group);
-}
+let catArrived = true;
+cat.group.position.fromArray(Array.isArray(saved.cat) ? savedPosition(saved.cat) : [1.65,0,entranceZ+1]);
+scene.add(cat.group);
 
 const proposalDelay = 5 * 60;
 const courierX = -1.6;
@@ -292,9 +349,10 @@ let held = null;
 function save() {
   updateJournal();
   const data = {
+    redMoonStarted:dreamUsed,raidAnimalVolume:Number(raidAnimalVolume.value),musicLevel:Number(musicLevel.value),nightEffects:nightEffects.checked,
     layout: 2, installedLights: true, colors, paintedStrokes, cleaned: [...cleaned], proposal,
     slots, hotbarVersion:2, blueprint:selectedItem, mood:mood.value, volume:Number(volume.value), graphics:graphics.value,
-    cat: catArrived ? (carryingCat ? catBeforeCarry : cat.group.position.toArray()) : null,
+    cat: catArrived ? (carryingCat ? catBeforeCarry : sleepingCat?.position.toArray() ?? cat.group.position.toArray()) : null,
     meals:catMeals, stepVolume:Number(stepVolume.value), catVolume:Number(catVolume.value),
     items: items.map(({mesh}) => ({
       kind: mesh.userData.kind, position: mesh.position.toArray(), angle: mesh.rotation.y,
@@ -334,6 +392,89 @@ updateJournal();
 const keySet = new Set();
 const mobile = matchMedia('(pointer: coarse)').matches;
 let playing = false;
+let raid = null;
+let raidShop = false;
+let raidPaused = false;
+const dreamDelayMs = 5 * 60 * 1000; // Measured from navigation, including time spent in menus.
+let manualDreamPending=false;
+let sleepingCat,followRoute=[],nextFollow=0,catScared=false;
+function doorFullyClosed() {
+  const door=entranceDoor.userData.door;
+  return !door.open && Math.abs(entranceDoor.rotation.y-door.closedAngle)<.004;
+}
+function startDream() {
+  if (raid || opening || !doorFullyClosed()) return;
+  const wasUsed=dreamUsed;
+  dreamUsed=true;
+  if (!save()) { dreamUsed=wasUsed; return; }
+  manualDreamPending=false;
+  sleepingCat={parent:cat.group.parent,position:cat.group.position.clone(),rotation:cat.group.rotation.clone()};
+  scene.attach(cat.group);
+  if(carryingCat) cat.group.position.set(camera.position.x,0,camera.position.z);
+  followRoute=[];nextFollow=0;catScared=false;
+  stopMusicBox();
+  exterior.enterNight();
+  finishBrush();
+  keySet.clear();
+  motion.stop();
+  camera.visible=false;
+  if (ghost) ghost.visible=false;
+  placementOutline.visible=false;
+  raid=createRedMoon({
+    home:{scene,camera,doors,colliders,walls,items,exterior,toggleDoor,
+      canStand:catCanStand, route:routeToPlayer,
+      effects:()=>nightEffects.checked, animalVolume:()=>Number(raidAnimalVolume.value)/100, musicVolume:()=>Number(volume.value)*Number(musicLevel.value)/10000,
+      blocksFurniture:box=>items.some(({mesh,bounds})=>!floorTextiles.has(mesh.userData.kind) && overlaps(box,bounds))},
+    audio:enableSound(),
+    knock:doorKnock,
+    aspect:camera.aspect,
+    hud:$('#red-moon-hud'),
+    shop:$('#red-moon-shop'),
+    volume:()=>Number(volume.value)/100,
+    cue:dreamCue,
+    onShop:open=>{
+      raidShop=open;
+      keySet.clear();
+      lastMousePoint=null;
+      document.body.classList.toggle('red-moon-shop',open);
+      if (open && document.pointerLockElement===canvas) document.exitPointerLock();
+      if (!open && document.pointerLockElement!==canvas && !mobile) resume();
+    },
+    onWake:({score,waves})=>{
+      raid.dispose();
+      raid=null;
+      exterior.leaveNight();
+      sleepingCat.parent.add(cat.group);cat.group.position.copy(sleepingCat.position);cat.group.rotation.copy(sleepingCat.rotation);
+      sleepingCat=null;followRoute=[];nextFollow=0;
+      camera.visible=true;
+      raidShop=false;
+      raidPaused=false;
+      $('#red-moon-pause').hidden=true;
+      keySet.clear();
+      lastMousePoint=null;
+      document.body.classList.remove('red-moon','red-moon-shop','red-moon-paused');
+      message(`Oh, rüyaymış! · ${waves} tamamlanan dalga · ${score} hayvan büyüden kurtuldu`);
+      if (document.pointerLockElement!==canvas && !mobile) resume();
+    },
+  });
+  $('#red-moon-music').textContent='Müziği durdur';
+  document.body.classList.add('red-moon');
+  if (!playing) resume();
+}
+function setDreamPaused(value) {
+  if (!raid || raidPaused===value) return;
+  raidPaused=value;
+  if(value) syncRaidVolume();
+  raid.setPaused(value);
+  keySet.clear();
+  lastMousePoint=null;
+  document.body.classList.toggle('red-moon-paused',value);
+  $('#red-moon-pause').hidden=!value;
+  if (value) {
+    if (document.pointerLockElement===canvas) document.exitPointerLock();
+    $('#red-moon-resume').focus();
+  } else if (!raidShop && !mobile) resume();
+}
 let mode = 'clean';
 let selectedItem = Object.hasOwn(catalog,saved.blueprint) ? saved.blueprint : null;
 let angle = 0;
@@ -512,7 +653,7 @@ function updateFeedback(dt) {
 }
 function refreshHint() {
   const controls = mobile ? 'Bakmak için ekranda sürükle.' : mode === 'pet' ? `E kedi menüsü · Sol tık ${selectedToy ? catToys[selectedToy][0] : petChoices[petPose]} · C çağır · G kucağa al / bırak` :
-    'WASD hareket · Fareyle bak · E etkileşim · Ctrl eğil · Tab envanter · Esc ayarlar';
+    'WASD hareket · Fareyle bak · E etkileşim · Shift koş · C eğil · Space zıpla · Tab envanter · Esc ayarlar';
   const tool = tools[mode]?.name ?? 'Boş el';
   const instruction = mode === 'place' && !selectedItem ? 'Tab ile bir eşya seç' : (hints[mode] ?? 'Bir araç veya eşya seç.');
   $('#equipped').textContent = mode === 'place' && selectedItem ? `Dekor · ${catalog[selectedItem]}` : tool;
@@ -1005,6 +1146,10 @@ function finishBrush() {
 }
 setMode(selectedSlot < 0 ? 'empty' : 'clean');
 function inside(bounds) {
+  const yard=exterior.yard;
+  const outdoors=bounds.max.x<=0 || bounds.min.x>=houseWidth || bounds.max.z<=0 || bounds.min.z>=houseDepth;
+  if(outdoors) return bounds.min.x>=yard.west+.2 && bounds.max.x<=yard.east-.2 &&
+    bounds.min.z>=yard.north+.2 && bounds.max.z<=yard.south-.2;
   return bounds.min.x >= .08 && bounds.max.x <= houseWidth - .08 &&
     bounds.min.z >= .08 && bounds.max.z <= houseDepth - .08 && bounds.max.y <= 2.95;
 }
@@ -1036,18 +1181,19 @@ function checkPlacement(dt) {
   const overhead = kind === 'ceiling';
   const height = wallMountHeights[kind];
   const mounted = !!height;
-  const surfaceHits = hits(visibleTargets(overhead ? [ceiling] : []));
+  const ground = mesh => mesh === floor || mesh === exterior.terrain;
+  const surfaceHits = hits(visibleTargets(overhead ? [ceiling] : [exterior.terrain]));
   let hit = surfaceHits[0];
   const mountSurface = hit && walls.includes(hit.object) && Math.abs(hit.face.normal.y) < .1;
   if (!mounted && !overhead && hit && !isTopSurface(hit) &&
       items.some(item => item.mesh === rootOf(hit.object))) {
     const roomSurface = surfaceHits.find(({object}) =>
-      object === floor || walls.includes(object) || doors.includes(rootOf(object)));
-    if (roomSurface?.object === floor) hit = roomSurface;
+      ground(object) || walls.includes(object) || doors.includes(rootOf(object)));
+    if (ground(roomSurface?.object)) hit = roomSurface;
   }
   const support = hit && items.find(item => item.mesh === rootOf(hit.object));
   const stacked = !mounted && !overhead && !!support && isTopSurface(hit);
-  const supported=!!(hit && (mounted ? mountSurface : overhead ? hit.object===ceiling : hit.object===floor || stacked));
+  const supported=!!(hit && (mounted ? mountSurface : overhead ? hit.object===ceiling : ground(hit.object) || stacked));
   ghost.visible=true;
   valid = false;
   if (!supported) {
@@ -1056,8 +1202,8 @@ function checkPlacement(dt) {
     if (ahead.lengthSq()<.01) ahead.set(0,0,-1);
     ghost.position.copy(camera.position).addScaledVector(ahead.normalize(),2.05);
     ghost.position.y=overhead?2.695:mounted?1.05:-ghost.userData.baseY;
-    ghost.position.x=THREE.MathUtils.clamp(ghost.position.x,.22,houseWidth-.22);
-    ghost.position.z=THREE.MathUtils.clamp(ghost.position.z,.22,houseDepth-.22);
+    ghost.position.x=THREE.MathUtils.clamp(ghost.position.x,exterior.yard.west+.22,exterior.yard.east-.22);
+    ghost.position.z=THREE.MathUtils.clamp(ghost.position.z,exterior.yard.north+.22,exterior.yard.south-.22);
     ghost.rotation.y=mounted?camera.rotation.y:angle;
     targetBounds.setFromObject(ghost);
     placementHint=mounted?'Monte etmek için duvara bak':overhead?'Monte etmek için tavana bak':
@@ -1066,7 +1212,7 @@ function checkPlacement(dt) {
     return;
   }
   ghost.position.copy(hit.point);
-  if ($('#align').checked && (hit.object === floor || hit.object === ceiling)) {
+  if ($('#align').checked && (ground(hit.object) || hit.object === ceiling)) {
     ghost.position.x = Math.round(ghost.position.x * 10) / 10;
     ghost.position.z = Math.round(ghost.position.z * 10) / 10;
   }
@@ -1095,7 +1241,7 @@ function checkPlacement(dt) {
     }
     return '';
   };
-  if (snapHeld && (hit.object === floor || mounted)) {
+  if (snapHeld && (ground(hit.object) || mounted)) {
     const position = ghost.position.clone();
     const axes = mounted ? [Math.abs(hit.face.normal.x) > .5 ? 'z' : 'x'] : ['x','z'];
     const candidates = [];
@@ -1395,7 +1541,8 @@ function faceCat(dx,dz,dt,speed) {
 }
 
 function catCanStand(x, z) {
-  if (x < .27 || z < .27 || x > houseWidth - .27 || z > houseDepth - .27) return false;
+  const {yard}=exterior;
+  if (x<yard.west+.25 || x>yard.east-.25 || z<yard.north+.25 || z>yard.south-.25) return false;
   catBounds.min.set(x - .17, .035, z - .17);
   catBounds.max.set(x + .17, .58, z + .17);
   return !colliders.some(box => overlaps(catBounds, box)) &&
@@ -1408,7 +1555,7 @@ function routeToPlayer(start, target) {
   const queue = [{x: 0, z: 0, parent: null}];
   const seen = new Set(['0,0']);
   const neighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (let index = 0; index < queue.length; index++) {
+  for (let index = 0; index < queue.length && index<1750; index++) {
     const node = queue[index];
     const x = start.x + node.x * spacing;
     const z = start.y + node.z * spacing;
@@ -1432,10 +1579,43 @@ function routeToPlayer(start, target) {
   }
   return [];
 }
+function followCompanion(dt, timestamp, target, threat) {
+  const p=cat.group.position;
+  const fleeing=threat && p.distanceToSquared(threat)<(catScared?32:14);
+  if(Boolean(fleeing)!==catScared){catScared=Boolean(fleeing);nextFollow=0;raid?.petCue(fleeing?'hiss':'meow',p);}
+  const far=Math.hypot(p.x-target.x,p.z-target.z)>1.05;
+  if(timestamp>=nextFollow && (far || fleeing)) {
+    nextFollow=timestamp+650;
+    let dx=fleeing?p.x-threat.x:target.x-p.x,dz=fleeing?p.z-threat.z:target.z-p.z;
+    const len=Math.hypot(dx,dz)||1;
+    const step=fleeing ? 2.6 : Math.max(0,Math.min(len-.85,3));
+    const choices=fleeing?[0,.8,-.8,1.6,-1.6]:[0];
+    for(const angle of choices){
+      const x=p.x+(dx*Math.cos(angle)-dz*Math.sin(angle))/len*step;
+      const z=p.z+(dx*Math.sin(angle)+dz*Math.cos(angle))/len*step;
+      const goal=new THREE.Vector2(x,z);
+      if (!fleeing && !catCanStand(x,z)) goal.set(target.x,target.z);
+      if(!fleeing && (p.x<0)!==(target.x<0) && Math.abs(p.z-entranceZ)>.55) goal.set(p.x<0 ? -.65 : .65,entranceZ);
+      if(!catCanStand(goal.x,goal.y))continue;
+      followRoute=routeToPlayer(new THREE.Vector2(p.x,p.z),goal);
+      if(followRoute.length)break;
+    }
+  }
+  const next=followRoute[0];let moving=false;
+  if(next && (far || fleeing)){
+    const dx=next.x-p.x,dz=next.y-p.z,len=Math.hypot(dx,dz);
+    const scale=Math.min(1,dt*(fleeing?2.8:1.85)/Math.max(.001,len));
+    const x=p.x+dx*scale,z=p.z+dz*scale;
+    if(catCanStand(x,z)){p.set(x,0,z);faceCat(dx,dz,dt,11);moving=true;if(scale===1)followRoute.shift();}
+    else {followRoute=[];}
+  }
+  cat.animate(dt,timestamp/1000,moving,!moving,false,false,0,'head',fleeing?'flee':'',true);
+}
 function updateCat(dt, timestamp) {
   if (!catArrived) return;
   const position = cat.group.position;
   const happy = timestamp < catHappyUntil;
+  if(playing && !carryingCat && !happy && !toySession && !mealTarget && !eatingUntil && position.distanceToSquared(camera.position)>9){followCompanion(dt,timestamp,camera.position,null);return;}
   if (mealTarget && (!items.includes(mealTarget) || !mealTarget.mesh.userData.feed.visible)) {
     eatingUntil=0;mealTarget=null;catGoal=null;catRoute=[];
   }
@@ -1609,6 +1789,7 @@ function canRestore(bounds, kind) {
 }
 function act() {
   if (!playing) return;
+  if (raid) return raid.shoot();
   if (interactWithVisitor(false)) return;
   if (mode==='paint') {
     const hit=hits(visibleTargets())[0];
@@ -1717,11 +1898,11 @@ function pause() {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
 }
 
-function toggleDoor(hinge) {
+function toggleDoor(hinge,viewer=camera) {
   const door = hinge.userData.door;
   const next = door.open ? door.closedAngle : door.openAngle;
   const current = hinge.rotation.y;
-  updatePlayerBounds(camera.position.x, camera.position.z);
+  updatePlayerBounds(viewer.position.x, viewer.position.z);
   let obstructed = false;
   for (let step = 1; step <= 8; step++) {
     hinge.rotation.y = THREE.MathUtils.lerp(current, next, step / 8);
@@ -1775,7 +1956,7 @@ function setPlaying(value) {
     finishBrush();
     document.body.classList.remove('brush-ready');
     keySet.clear();
-    walkVelocity.set(0,0);
+    motion.stop();
   }
   refreshHint();
 }
@@ -1785,10 +1966,11 @@ function toggleCrouch() {
   document.body.classList.toggle('crouched',crouched);
   $('#crouch').setAttribute('aria-pressed',String(crouched));
   $('#crouch').textContent=crouched?'Ayağa kalk':'Eğil';
-  message(crouched?'Eğildin. Ctrl ile ayağa kalk.':'Ayağa kalktın.');
+  message(crouched?'Eğildin. C ile ayağa kalk.':'Ayağa kalktın.');
 }
 $('#crouch').onclick=toggleCrouch;
 let requestingMouse = false;
+let ignoreLockWarp = false;
 let lastMousePoint = null;
 function mouseLockFailed() {
   if (!requestingMouse) return;
@@ -1807,13 +1989,18 @@ function resume() {
   catch { mouseLockFailed(); }
 }
 document.addEventListener('pointerlockchange', () => {
+  lastMousePoint = null;
+  ignoreLockWarp = true;
   document.body.classList.toggle('mouse-locked', document.pointerLockElement === canvas);
   if (document.pointerLockElement === canvas) {
     if (requestingMouse) {
       requestingMouse = false;
       setPlaying(true);
     } else if (!playing) document.exitPointerLock();
-  } else if (playing && !mobile) openSettings();
+  } else if (playing && !mobile) {
+    if (raid && !raidShop) setDreamPaused(true);
+    else if (!raid) openSettings();
+  }
 });
 document.addEventListener('pointerlockerror', mouseLockFailed);
 $('#start').onclick = () => {
@@ -1822,7 +2009,7 @@ $('#start').onclick = () => {
     if (part.isLight) part.dispose();
   });
   opening = null;
-  enableSound();
+  prepareDreamAudio(enableSound());
   houseSound('ui');
   $('#intro').hidden = true;
   document.body.classList.add('started');
@@ -1832,6 +2019,19 @@ $('#start').disabled = false;
 $('#loading').hidden = true;
 $('#resume').onclick = resume;
 $('#menu').onclick = openSettings;
+const testDreamButton=$('#try-red-moon');
+if (!SHOW_RED_MOON_TEST_BUTTON) testDreamButton?.remove();
+else if (testDreamButton) testDreamButton.onclick=()=>{
+  if (doorFullyClosed()) startDream();
+  else { manualDreamPending=true; resume(); message('Rüyayı başlatmak için giriş kapısını kapat.'); }
+};
+$('#red-moon-music').onclick=event=>{
+  if(raid) event.currentTarget.textContent=raid.toggleMusic()?'Müziği devam ettir':'Müziği durdur';
+};
+$('#red-moon-resume').onclick = () => setDreamPaused(false);
+$('#red-moon-wake').onclick = () => raid?.wake();
+$('#red-moon-reload').onclick = () => raid?.action('KeyR');
+$('#red-moon-trap').onclick = () => raid?.action('KeyF');
 $('#action').onclick = act;
 $('#interact').onclick = interactWithTarget;
 $('#carry').onclick = toggleCat;
@@ -1839,15 +2039,24 @@ $('#call-cat').onclick = callCat;
 $('#turn').onclick = () => { angle += Math.PI / 4; };
 const lookTarget = new THREE.Vector2(camera.rotation.x,camera.rotation.y);
 function look(dx, dy) {
+  if (raid) {
+    if (raidShop || raidPaused) return;
+    raid.camera.rotation.y-=dx*.0027;
+    raid.camera.rotation.x=THREE.MathUtils.clamp(raid.camera.rotation.x-dy*.0027,-1.49,1.49);
+    return;
+  }
   lookTarget.y -= dx * .0027;
   lookTarget.x = THREE.MathUtils.clamp(lookTarget.x - dy * .0027, -1.49, 1.49);
 }
 document.addEventListener('mousemove', event => {
   if (!playing || mobile) return;
   if (document.pointerLockElement === canvas) {
+    if (ignoreLockWarp) { ignoreLockWarp=false; return; }
+    if (Math.abs(event.movementX)>innerWidth/2 || Math.abs(event.movementY)>innerHeight/2) return;
     look(event.movementX, event.movementY);
     return;
   }
+  if (raidShop || raidPaused || event.target!==canvas) { lastMousePoint=null; return; }
   if (lastMousePoint) look(event.clientX - lastMousePoint.x, event.clientY - lastMousePoint.y);
   lastMousePoint = {x:event.clientX, y:event.clientY};
 });
@@ -1861,6 +2070,7 @@ canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
     return;
   }
+  if (raid) return raid.trigger(true);
   if (mode==='paint' && visitorAction()!=='letter') {
     const hit=hits(visibleTargets())[0];
     if (paintWallHit(hit) && hit.distance<=3.4) {startBrush(hit);return;}
@@ -1877,8 +2087,11 @@ canvas.addEventListener('lostpointercapture', event => {
   if (touchLook?.id === event.pointerId) touchLook = null;
 });
 window.addEventListener('pointerup',finishBrush);
+window.addEventListener('pointerup',event=>{if(event.button===0) raid?.trigger(false);});
 window.addEventListener('pointercancel',finishBrush);
+window.addEventListener('pointercancel',()=>raid?.trigger(false));
 window.addEventListener('blur',finishBrush);
+window.addEventListener('blur',()=>raid?.trigger(false));
 canvas.addEventListener('mousedown', event => {
   if (playing && ghost && event.button === 2) snapHeld = true;
 });
@@ -1964,7 +2177,11 @@ function openSettings() {
 $('#mouse-menu').onclick=openSettings;
 document.body.dataset.overlay=overlay;
 function interactWithTarget() {
+  if (raid) return raid.action('KeyE');
   if (interactWithVisitor()) return;
+  const nearest=hits(visibleTargets())[0];
+  const door=nearest && rootOf(nearest.object);
+  if (door?.userData.door && nearest.distance<2.4) return toggleDoor(door);
   if (mode==='lights') {
     const hit=hits(visibleTargets())[0];
     const target=hit && rootOf(hit.object);
@@ -2045,6 +2262,18 @@ $('#lamp-strength').onchange = event => {
 document.addEventListener('keydown', event => {
   if (variantDialog.open) return;
   if (!document.body.classList.contains('started')) return;
+  if (raid) {
+    if (event.code==='Escape' && !event.repeat) {
+      if (document.pointerLockElement!==canvas) setDreamPaused(!raidPaused);
+      return;
+    }
+    if (raidPaused) return;
+    if (raidShop && !['Digit1','Digit2','Digit3','Enter'].includes(event.code)) return;
+    if (event.code==='Space' || event.code==='Tab') event.preventDefault();
+    if (!event.repeat && !(event.code==='Enter' && event.target.closest?.('button'))) raid.action(event.code);
+    keySet.add(event.code);
+    return;
+  }
   const letterKey=/^(Digit|Numpad)8$/.test(event.code);
   if (letterDialog.open) {
     if (!event.repeat && (event.code==='Escape' || letterKey)) {
@@ -2074,17 +2303,17 @@ document.addEventListener('keydown', event => {
   if (event.target === $('#item-search')) return;
   if (playing && event.code === 'KeyZ' && !event.repeat) { undo(); return; }
   if (!playing) return;
-  if ((event.code==='ControlLeft' || event.code==='ControlRight' || event.code==='KeyK') && !event.repeat) {
+  if ((event.code==='ControlLeft' || event.code==='ControlRight' || event.code==='KeyC') && !event.repeat) {
     toggleCrouch();
     return;
   }
   if (event.code === 'KeyE' && !event.repeat) { interactWithTarget(); return; }
   if (event.code === 'KeyF' && !event.repeat) interact();
   if (event.code === 'KeyG' && !event.repeat) toggleCat();
-  if (event.code === 'KeyC' && !event.repeat) callCat();
+  if (event.code === 'KeyK' && !event.repeat) callCat();
   if (event.code === 'Space' && !event.repeat) {
     event.preventDefault();
-    act();
+    motion.jump();
   }
   keySet.add(event.code);
   if (event.code === 'KeyQ' && !event.repeat) {
@@ -2112,29 +2341,24 @@ function updatePlayerBounds(x, z) {
   playerBounds.max.set(x + .22, 1.8, z + .22);
 }
 function blocked(x, z) {
-  if (x < .23 || x > houseWidth - .23 || z < .23 || z > houseDepth - .23) return true;
+  const {yard}=exterior;
+  if (x<yard.west+.23 || x>yard.east-.23 || z<yard.north+.23 || z>yard.south-.23) return true;
   updatePlayerBounds(x, z);
   return colliders.some(box => overlaps(playerBounds, box)) ||
     doors.some(door => overlaps(playerBounds, door.userData.door.bounds)) ||
     items.some(({mesh, bounds}) => !floorTextiles.has(mesh.userData.kind) && overlaps(playerBounds, bounds));
 }
 let footTravel = 0;
-const walkVelocity = new THREE.Vector2();
+const motion=new PlayerMotion();
 function walk(dt) {
-  const forward = Number(keySet.has('KeyW')) - Number(keySet.has('KeyS'));
-  const side = Number(keySet.has('KeyD')) - Number(keySet.has('KeyA'));
-  const yaw = camera.rotation.y;
-  const speed = (crouched?1.28:2.35) / Math.max(1,Math.hypot(forward,side));
-  const ease = 1-Math.exp(-18*dt);
-  walkVelocity.x = THREE.MathUtils.lerp(walkVelocity.x,(side*Math.cos(yaw)-forward*Math.sin(yaw))*speed,ease);
-  walkVelocity.y = THREE.MathUtils.lerp(walkVelocity.y,(-side*Math.sin(yaw)-forward*Math.cos(yaw))*speed,ease);
-  const nextX = camera.position.x + walkVelocity.x*dt;
-  const nextZ = camera.position.z + walkVelocity.y*dt;
-  const oldX = camera.position.x;
+  motion.step(dt,keySet,camera.rotation.y,crouched,2.35,4.6,4.45);
+  const nextX=camera.position.x+motion.x*dt;
+  const nextZ=camera.position.z+motion.z*dt;
+  const oldX=camera.position.x;
   const oldZ = camera.position.z;
   if (!blocked(nextX, camera.position.z)) camera.position.x = nextX;
   if (!blocked(camera.position.x, nextZ)) camera.position.z = nextZ;
-  footTravel += Math.hypot(camera.position.x - oldX, camera.position.z - oldZ);
+  if (!motion.height) footTravel += Math.hypot(camera.position.x - oldX, camera.position.z - oldZ);
   if (footTravel >= .82) {
     footTravel -= .82;
     const rug = items.some(({mesh,bounds}) => floorTextiles.has(mesh.userData.kind) &&
@@ -2147,6 +2371,10 @@ function resize() {
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   camera.aspect = canvas.clientWidth / canvas.clientHeight;
   camera.updateProjectionMatrix();
+  if (raid) {
+    raid.camera.aspect=camera.aspect;
+    raid.camera.updateProjectionMatrix();
+  }
   openingCamera.aspect = camera.aspect;
   openingCamera.position.set(1.35, 1.06, 2.10).multiplyScalar(Math.max(1, .92 / camera.aspect));
   openingCamera.lookAt(0,.34,0);
@@ -2202,19 +2430,26 @@ renderer.setAnimationLoop(timestamp => {
       THREE.MathUtils.damp(hinge.rotation.y,door.angle,9,dt);
     door.bounds.setFromObject(hinge);
   }
-  if (playing) {
-    if (lastMousePoint && document.pointerLockElement !== canvas) {
-      const edge = 32;
-      const turnLeft = Math.max(0, 1 - lastMousePoint.x / edge);
-      const turnRight = Math.max(0, 1 - (innerWidth - lastMousePoint.x) / edge);
-      look((turnRight - turnLeft) * 660 * dt, 0);
-    }
+  if (playing && !raid) {
     camera.rotation.x=reducedMotion ? lookTarget.x : THREE.MathUtils.damp(camera.rotation.x,lookTarget.x,58,dt);
     camera.rotation.y=reducedMotion ? lookTarget.y : THREE.MathUtils.damp(camera.rotation.y,lookTarget.y,58,dt);
-    camera.position.y=THREE.MathUtils.lerp(camera.position.y,crouched?.99:1.59,
-      reducedMotion ? 1 : 1-Math.exp(-12*dt));
     walk(dt);
+    camera.position.y=THREE.MathUtils.lerp(camera.position.y,(crouched?.99:1.59)+motion.height,
+      reducedMotion ? 1 : 1-Math.exp(-12*dt));
     checkPlacement(dt);
+    if (manualDreamPending && doorFullyClosed()) startDream();
+    else if (!dreamUsed && proposal.stage!=='door' && performance.now() >= dreamDelayMs && doorFullyClosed()) {
+      startDream();
+    }
+  }
+  if (raid) {
+    if (!raidPaused) exterior.update(dt,nightEffects.checked);
+    raid.update(dt,keySet);
+    if (raid) {
+      if(!raidPaused && !raidShop)followCompanion(dt,timestamp,raid.camera.position,raid.nearestThreat(cat.group.position));
+      renderer.render(raid.scene,raid.camera);
+      return;
+    }
   }
   updateProposal(dt,Math.min(frameSeconds,.25),timestamp);
   updateCat(dt, timestamp);

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#302721">
-<title>Oyna</title>
-<link rel="stylesheet" href="./style.css?v=lights-1">
+<title>seni elleyecem</title>
+<link rel="stylesheet" href="./style.css?v=moon-wardens-1">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -33,6 +33,7 @@
 <aside id="panel">
   <h2 id="panel-title">Ayarlar</h2>
   <div id="options">
+    <button id="try-red-moon" type="button">Kırmızı Ay’ı Dene</button>
     <div id="cat-options">
       <p>Topu yuvarlamak için zemine tıkla. Lazer ve oltayı tıklayarak aç, zeminde gezdir ve tekrar tıklayarak kapat.</p>
       <h3>Sevme</h3><div id="cat-pets" class="cat-choices"></div>
@@ -55,9 +56,11 @@
     <details id="journal"><summary>Yerleşme defteri <span id="journal-count"></span></summary><ul id="tasks"></ul></details>
     <label>Atmosfer <select id="mood"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option></select></label>
     <label>Ses <input id="volume" aria-label="Ses düzeyi" type="range" min="0" max="100" value="80"></label>
+    <label>Rüya müziği <input id="music-volume" aria-label="Rüya müziği ses düzeyi" type="range" min="0" max="100" value="100"></label>
     <label>Adım <input id="step-volume" aria-label="Adım sesi düzeyi" type="range" min="0" max="100" value="75"></label>
     <label>Kedi <input id="cat-volume" aria-label="Kedi sesi düzeyi" type="range" min="0" max="100" value="80"></label>
-    <label>Grafik <select id="graphics"><option value="quality">Kalite</option><option value="light">Akıcı</option></select></label>
+    <label>Grafik <select id="graphics"><option value="quality">Yüksek</option><option value="medium">Orta</option><option value="light">Düşük</option></select></label>
+    <label><input id="night-effects" type="checkbox" checked> Gece ışık efektleri</label>
     <div id="paint-option"><label>Özel renk <input id="color" type="color" value="#d4a8bd"></label><div id="swatches" aria-label="Renk paleti"></div><label>Fırça genişliği <input id="brush-size" type="range" min="12" max="65" value="32"></label></div>
     <div id="item-option">
       <div id="catalog-search-row">
@@ -93,12 +96,56 @@
     <form method="dialog"><button id="proposal-letter-close" autofocus>Mektubu kapat</button></form>
   </div>
 </dialog>
+<div id="red-moon-hud" hidden>
+  <div class="raid-wave">
+    <i class="raid-skull" aria-hidden="true"></i>
+    <strong></strong><span id="raid-enemies"></span>
+  </div>
+  <div class="raid-boss" hidden><span></span><progress aria-label="Boss canı"></progress></div>
+  <p id="raid-notice" aria-live="polite"></p>
+  <div class="raid-hit" aria-hidden="true">×</div>
+  <div class="raid-stats">
+    <div class="raid-card raid-health">
+      <i class="raid-card-icon" aria-hidden="true">♥</i>
+      <div><span>Can</span><strong id="raid-health"></strong><small id="raid-shield"></small></div>
+      <progress id="raid-health-bar" max="100" aria-label="Can"></progress>
+    </div>
+    <div class="raid-card raid-ammo">
+      <i class="raid-rounds" aria-hidden="true"><b></b><b></b><b></b></i>
+      <div><span id="raid-weapon"></span><strong id="raid-ammo"></strong><small id="raid-reload-hint"></small></div>
+    </div>
+    <div class="raid-card raid-bag"><i aria-hidden="true">✦</i><div><strong id="raid-credits"></strong><small id="raid-items"></small></div></div>
+  </div>
+  <div class="raid-controls" id="raid-controls"></div>
+</div>
+<section id="red-moon-shop" aria-label="Dalga mağazası" hidden>
+  <div class="raid-shop-head"><i class="raid-skull" aria-hidden="true"></i><h2>Hazırlık mağazası</h2><output></output></div>
+  <progress id="raid-shop-time" max="20" aria-label="Hazırlık süresi"></progress>
+  <p id="raid-shop-note" aria-live="polite"></p>
+  <div class="raid-shop-grid"></div>
+  <button id="red-moon-next" type="button">Dalga başlasın <kbd>Enter</kbd></button>
+</section>
+<section id="red-moon-pause" aria-label="Rüya duraklatıldı" hidden>
+  <h2>Rüya duraklatıldı</h2>
+  <fieldset class="raid-audio"><legend>Ses ayarları</legend>
+    <label>Genel ses <input id="raid-volume-master" type="range" min="0" max="100"><output for="raid-volume-master"></output></label>
+    <label>Rüya müziği <input id="raid-volume-music" type="range" min="0" max="100"><output for="raid-volume-music"></output></label>
+    <label>Rakun sesleri <input id="raid-volume-animals" type="range" min="0" max="100"><output for="raid-volume-animals"></output></label>
+  </fieldset>
+  <button id="red-moon-music" type="button">Müziği durdur</button>
+  <button id="red-moon-resume" type="button">Devam et</button>
+  <button id="red-moon-wake" type="button">Evde Uyan</button>
+</section>
 <div id="touch">
   <div id="directions"><button data-key="KeyW" aria-label="İleri">↑</button><button data-key="KeyA" aria-label="Sol">←</button><button data-key="KeyS" aria-label="Geri">↓</button><button data-key="KeyD" aria-label="Sağ">→</button></div>
   <div><button id="turn">Döndür</button><button id="action">Uygula</button><button id="interact">Etkileş</button><button id="crouch" aria-pressed="false">Eğil</button><button id="call-cat">Kediyi çağır</button><button id="carry">Kucağa al / bırak</button><button id="menu">Ayarlar</button></div>
+  <div id="red-moon-touch" class="cat-choices">
+    <button type="button" data-key="Space">Zıpla</button><button type="button" data-key="ShiftLeft">Koş</button>
+    <button id="red-moon-reload" type="button">Doldur</button><button id="red-moon-trap" type="button">Kapan</button>
+  </div>
 </div>
 <script type="module">
-import('./game.mjs?v=lights-1').catch(error => {
+import('./game.mjs?v=moon-wardens-1').catch(error => {
   document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
   console.error(error);
 });

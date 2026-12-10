@@ -3,6 +3,9 @@ import * as THREE from 'three';
 export const expansion = 1.25;
 export const houseWidth = 11 * expansion;
 export const houseDepth = 8.6 * expansion;
+export const wallHeight = 2.95;
+export const wallThickness = .16;
+export const ceilingThickness = .12;
 export const entranceZ = 4.38 * expansion;
 
 export function block(width, height, depth, color) {
@@ -86,8 +89,8 @@ export function buildHouse(scene, colors) {
   const walls = [];
   const colliders = [];
   const doors = [];
-  const height = 2.95;
-  const thickness = .16;
+  const height = wallHeight;
+  const thickness = wallThickness;
   const doorwayHeight = 2.12;
   const plaster = surfaceTexture();
   const palettes = {bath: '#e8c9ba', closet: '#e7c6d2', game: '#cbd2ba',
@@ -196,9 +199,9 @@ export function buildHouse(scene, colors) {
   floor.position.set(houseWidth / 2, -.09, houseDepth / 2);
   floor.receiveShadow = true;
   scene.add(floor);
-  const ceiling = block(houseWidth + thickness, .12, houseDepth + thickness, '#f7e3d8');
+  const ceiling = block(houseWidth + thickness, ceilingThickness, houseDepth + thickness, '#f7e3d8');
   ceiling.castShadow = true;
-  ceiling.position.set(houseWidth / 2, height + .06, houseDepth / 2);
+  ceiling.position.set(houseWidth / 2, height + ceilingThickness/2, houseDepth / 2);
   scene.add(ceiling);
   const rows = 23;
   const span = houseDepth / rows;
@@ -227,8 +230,52 @@ export function buildHouse(scene, colors) {
   for (let step = 0; step < 6; step++) {
     const stone = block(.58, .09, 1.22, step % 2 ? '#d8beb0' : '#e5ccba');
     stone.position.set(-.34 - step * .66, -.054, entranceZ);
+    stone.rotation.y=Math.sin(step*2.8)*.075;
+    stone.receiveShadow=true;
     scene.add(stone);
   }
+  const foliage=new THREE.IcosahedronGeometry(1,1);
+  const blade=new THREE.ConeGeometry(1,1,4);
+  const tile=new THREE.CylinderGeometry(1,1,1,9);
+  const stand=new THREE.Object3D();
+  const batch=(geometry,parts) => {
+    const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({flatShading:true,roughness:.95}),parts.length);
+    parts.forEach(([x,y,z,w,h,d,color,tilt=0],index)=>{
+      stand.position.set(x,y,z);
+      stand.scale.set(w,h,d);
+      stand.rotation.set(0,index*.71,tilt);
+      stand.updateMatrix();
+      mesh.setMatrixAt(index,stand.matrix);
+      mesh.setColorAt(index,new THREE.Color(color));
+    });
+    mesh.receiveShadow=true;
+    scene.add(mesh);
+  };
+  const shrubs=[], grasses=[], beds=[];
+  for (const side of [-1,1]) {
+    for (let i=0;i<14;i++) {
+      const x=-.7-i*.66;
+      const z=entranceZ+side*(i<6 ? 1.2+i*.14 : 3.5+Math.sin(i)*.75);
+      beds.push([x,-.102,z,.64,.027,.49,i%2 ? '#849b6f' : '#93a879']);
+      if (i%3===2) shrubs.push([x,.12,z,.35,.26,.35,i%2 ? '#718f72' : '#7d9d76']);
+      for (let k=0;k<3;k++) {
+        const px=x+Math.sin(i*2+k*5)*.37;
+        const pz=z+Math.cos(i+k*2)*.27;
+        const height=.2+.06*((i+k)%3);
+        grasses.push([px,height/2-.09,pz,.028,height,.028,k%2 ? '#789b68' : '#8eab72',.25*Math.sin(k+side)]);
+        if ((k+i)%3!==0) shrubs.push([px,height-.075,pz,.072,.052,.072,
+          ['#e7a8b0','#d2bce5','#f5d193','#fff0d8'][(i+k+side+4)%4]]);
+      }
+    }
+  }
+  for (let i=0;i<22;i++) {
+    const x=-3.9-i*.51;
+    const z=entranceZ+(i%2 ? 1 : -1)*(1.2+Math.abs(Math.sin(i*4.9))*4);
+    grasses.push([x,.005,z,.09,.21,.065,i%2 ? '#7d9e6b' : '#94ae74',.28*Math.cos(i)]);
+  }
+  batch(tile,beds);
+  batch(blade,grasses);
+  batch(foliage,shrubs);
   decorateEntrance(scene);
   for (const [x, z, height] of [[-4.1, entranceZ - 2.2, 2.7], [-5.8, entranceZ + 1.6, 3.7],
     [-8.7, entranceZ - .6, 3.2], [-9.7, entranceZ + 3.2, 4.1]]) {
@@ -241,6 +288,13 @@ export function buildHouse(scene, colors) {
     crown.position.set(x, height * .72, z);
     crown.castShadow = true;
     scene.add(crown);
+    for (const side of [-1,1]) {
+      const bough=new THREE.Mesh(foliage,crown.material);
+      bough.position.set(x+side*height*.23,height*(side===1 ? .65 : .79),z+side*.32);
+      bough.scale.set(height*.23,height*.27,height*.25);
+      bough.castShadow=true;
+      scene.add(bough);
+    }
   }
   return {walls, colliders, floor, ceiling, doors};
 }

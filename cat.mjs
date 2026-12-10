@@ -117,7 +117,8 @@ export function createCat() {
   const catOrigin = new THREE.Vector3();
   function animate(dt, time, walking, resting, happy, eating=false, petting=0, pose='head', play='', grounded=true) {
     const damp = (value,target,speed) => THREE.MathUtils.damp(value,target,speed,dt);
-    stride = damp(stride,walking ? 1 : 0,10);
+    const scared=play==='flee';
+    stride = damp(stride,walking ? (scared?1.36:1) : 0,10);
     gait += dt * (8 + stride * 8);
     const belly = pose === 'belly' ? petting : 0;
     leap = damp(leap,play === 'pounce' ? Math.pow(Math.max(0,Math.sin(time*8)),1.5) : 0,18);
@@ -135,7 +136,7 @@ export function createCat() {
     }
     tailSwing = damp(tailSwing,happy || play ? .43 : .21,5);
     tail.rotation.z = Math.sin(time*2.6)*tailSwing;
-    tail.rotation.x = damp(tail.rotation.x,resting ? .42 : -stride*.13,8);
+    tail.rotation.x = damp(tail.rotation.x,scared ? -.63 : resting ? .42 : -stride*.13,8);
     head.rotation.z = damp(head.rotation.z,Math.sin(time*2)*(happy ? .1 : .03)+petting*.13,9);
     const headTilt=delivery ? -.2 + Math.sin(time*2)*.035 : eating ? .54+Math.sin(time*10)*.075 : resting ? .13 :
       play==='watch' ? .22 : belly*.22-petting*(pose==='chin' ? .59 : .18);
@@ -146,7 +147,7 @@ export function createCat() {
     }
     for (const [index,ear] of ears.entries()) {
       const sign=index ? 1 : -1;
-      ear.rotation.z=-sign*.32 + Math.sin(time*3+index)*.035 + sign*petting*.16;
+      ear.rotation.z=-sign*(scared?.98:.32) + Math.sin(time*3+index)*.035 + sign*petting*.16;
     }
     const blink = THREE.MathUtils.smoothstep(Math.abs(time % 4.3 - .14),0,.145);
     for (const eye of eyes) eye.scale.y = damp(eye.scale.y,resting || happy ? .22 : .13+.87*blink,24);
@@ -221,6 +222,7 @@ export function enableSound() {
     clip.preload = 'auto';
     sounds.set(kind,clip);
   }
+  return audioContext;
 }
 export function houseSound(kind) {
   const clip = sounds.get(kind);
@@ -252,6 +254,39 @@ async function playSample(kind,offset,length,gain,rate=1) {
   player.start(0,offset,Math.min(length,buffer.duration-offset));
 }
 export function doorSound(open) { return playSample('door',open?0:1.3,open?1.08:.98,open?.31:.26); }
+let knockBuffer;
+export function doorKnock(relativePosition,index) {
+  if (!soundVolume || !audioContext) return true;
+  if (audioContext.state!=='running') return false;
+  if (!knockBuffer) {
+    const rate=audioContext.sampleRate;
+    knockBuffer=audioContext.createBuffer(1,Math.ceil(rate*.19),rate);
+    const data=knockBuffer.getChannelData(0);
+    let grain=0;
+    for(let i=0;i<data.length;i++) {
+      const t=i/rate;
+      grain=.64*grain+.36*(Math.random()*2-1);
+      const impact=grain*Math.exp(-t*170);
+      const wood=.42*Math.sin(2*Math.PI*157*t)*Math.exp(-t*28)+
+        .24*Math.sin(2*Math.PI*390*t)*Math.exp(-t*44);
+      data[i]=(impact+wood)*Math.min(1,t/.0018);
+    }
+  }
+  const knock=audioContext.createBufferSource();
+  knock.buffer=knockBuffer;
+  knock.playbackRate.value=[1,.95,1.04,.98,1.03,.94][index];
+  const pan=audioContext.createPanner();
+  pan.panningModel='HRTF';
+  pan.refDistance=2.8;
+  pan.rolloffFactor=.5;
+  pan.positionX.value=relativePosition.x;
+  pan.positionY.value=relativePosition.y;
+  pan.positionZ.value=relativePosition.z;
+  knock.connect(pan).connect(master);
+  knock.onended=()=>{knock.disconnect();pan.disconnect();};
+  knock.start();
+  return true;
+}
 export function doorbellSound() {
   if (audioContext?.state !== 'running' || soundVolume === 0) return;
   const firstNote = audioContext.currentTime;
@@ -275,6 +310,32 @@ export function doorbellSound() {
     }
   });
 }
+export function dreamCue(kind) {
+  if (audioContext?.state!=='running' || !soundVolume) return;
+  const notes = {
+    knock: [[84,.02,.14,.16],[70,.24,.14,.14],[79,.43,.13,.13]],
+    shot: [[173,0,.075,.105]],
+    hit: [[61,0,.19,.13]],
+    pickup: [[510,0,.1,.045],[680,.09,.14,.04]],
+    ambience: [[55,0,2.7,.045],[82.41,.48,1.9,.024],[58.27,2.3,2.3,.038]],
+  }[kind];
+  if (!notes) return;
+  for (const [pitch,offset,length,level] of notes) {
+    const start=audioContext.currentTime+offset;
+    const tone=audioContext.createOscillator();
+    const gain=audioContext.createGain();
+    tone.type=kind==='shot' ? 'triangle' : 'sine';
+    tone.frequency.setValueAtTime(pitch,start);
+    if (kind==='shot') tone.frequency.exponentialRampToValueAtTime(69,start+length);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.exponentialRampToValueAtTime(level,start+Math.min(length/4,.12));
+    gain.gain.exponentialRampToValueAtTime(.0001,start+length);
+    tone.connect(gain).connect(master);
+    tone.start(start);
+    tone.stop(start+length);
+    tone.onended=()=>{tone.disconnect();gain.disconnect();};
+  }
+}
 export function footstep(onRug=false) {
   lastStep=nextVariant(6,lastStep);
   const level=(onRug ? .25 : .39) + Math.random()*.07;
@@ -293,3 +354,5 @@ export function purr(situation='pet',distance=0) {
   return playSample('purr',lastPurr*5,4.5,level/(1+distance*.45));
 }
 export function playMusicBox() { houseSound('music'); }
+
+export function stopMusicBox() { sounds.get('music')?.pause(); }

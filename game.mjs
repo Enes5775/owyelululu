@@ -6,7 +6,7 @@ import {createCat, purr, enableSound, houseSound, playMusicBox, stopMusicBox, se
 import {createRedMoon} from './red-moon.mjs?v=moon-wardens-1';
 import {buildCountryside} from './countryside.mjs';
 import {prepareDreamAudio} from './dream-audio.mjs';
-const SHOW_RED_MOON_TEST_BUTTON = true;
+
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#view');
@@ -407,6 +407,7 @@ function startDream() {
   const wasUsed=dreamUsed;
   dreamUsed=true;
   if (!save()) { dreamUsed=wasUsed; return; }
+  testDreamButton.hidden=false;
   manualDreamPending=false;
   sleepingCat={parent:cat.group.parent,position:cat.group.position.clone(),rotation:cat.group.rotation.clone()};
   scene.attach(cat.group);
@@ -2020,8 +2021,9 @@ $('#loading').hidden = true;
 $('#resume').onclick = resume;
 $('#menu').onclick = openSettings;
 const testDreamButton=$('#try-red-moon');
-if (!SHOW_RED_MOON_TEST_BUTTON) testDreamButton?.remove();
-else if (testDreamButton) testDreamButton.onclick=()=>{
+testDreamButton.hidden=!dreamUsed;
+testDreamButton.onclick=()=>{
+  if (!dreamUsed) return;
   if (doorFullyClosed()) startDream();
   else { manualDreamPending=true; resume(); message('Rüyayı başlatmak için giriş kapısını kapat.'); }
 };

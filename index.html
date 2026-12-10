@@ -33,7 +33,7 @@
 <aside id="panel">
   <h2 id="panel-title">Ayarlar</h2>
   <div id="options">
-    <button id="try-red-moon" type="button">Kırmızı Ay’ı Dene</button>
+    <button id="try-red-moon" type="button" hidden>Kırmızı Ay’ı Dene</button>
     <div id="cat-options">
       <p>Topu yuvarlamak için zemine tıkla. Lazer ve oltayı tıklayarak aç, zeminde gezdir ve tekrar tıklayarak kapat.</p>
       <h3>Sevme</h3><div id="cat-pets" class="cat-choices"></div>
@@ -145,7 +145,7 @@
   </div>
 </div>
 <script type="module">
-import('./game.mjs?v=moon-wardens-1').catch(error => {
+import('./game.mjs?v=moon-replay-1').catch(error => {
   document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
   console.error(error);
 });

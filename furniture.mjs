@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {block} from './house.mjs';
 import {registerImportedModels, importedFurniture} from './kenney.mjs?v=lights-1';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -26,6 +27,15 @@ function linen() {
 }
 
 export const catalog = {
+  redSpiderLily: 'Kırmızı Örümcek Zambağı',
+  lilyMini: 'Kırmızı Zambak · Mini Saksı',
+  lilyBowl: 'Kırmızı Zambak · Yayvan Aranjman',
+  lilyGarden: 'Kırmızı Zambak · Bahçe Saksısı',
+  lilyTallVase: 'Kırmızı Zambak · Uzun Cam Vazo',
+  lilyMilkVase: 'Kırmızı Zambak · Pembe Seramik Vazo',
+  lilyGift: 'Kırmızı Zambak · Kurdeleli Hediye Buketi',
+  lilyPaper: 'Kırmızı Zambak · Yatay Kâğıt Buket',
+  lilyAccent: 'Kırmızı Zambak · Tek Dal Vazo',
   catBowl:'Kedi mama kabı', catCushion:'Kedi uyku minderi',
   sunsetArt:'Gün batımı tablosu', moonArt:'Ay ışığı tablosu', cloudShelf:'Bulut rafı', pictureLedge:'Çerçeve rafı',
   roseCurtain:'Gül kurusu perde', sageCurtain:'Adaçayı perde',
@@ -315,7 +325,197 @@ export const lightingKinds = new Set([
 ]);
 registerImportedModels(catalog, wallMountHeights, floorTextiles, lightingKinds);
 
+// Lycoris radiata: six reflexed tepals and long, arched red filaments.
+const lilyPotProfile=[[0,0],[.074,0],[.083,.012],[.089,.06],[.104,.114],[.118,.122],
+  [.118,.141],[.102,.145],[.096,.128],[.089,.105],[.072,.023],[0,.023]];
+const lilyPot=new THREE.LatheGeometry(lilyPotProfile.map(([x,y])=>new THREE.Vector2(x,y)),48);
+const lilyPetalRows=28,lilyPetalCols=8;
+const lilyPetalPositions=[],lilyPetalColors=[],lilyPetalIndex=[];
+for(let i=0;i<=lilyPetalRows;i++){
+  const t=i/lilyPetalRows;
+  const width=.0025+.012*Math.sin(Math.PI*t)**.78;
+  for(let j=0;j<=lilyPetalCols;j++){
+    const cross=j/lilyPetalCols*2-1;
+    const r=.153*t+.012*Math.sin(t*Math.PI);
+    const arch=.073*Math.sin(Math.PI*t*1.24)-.020*t;
+    const ripple=.0095*Math.sin(t*33+cross*.9)*cross**2*Math.sin(Math.PI*t)**.5;
+    const curl=.0045*cross**2*Math.sin(t*Math.PI)-.006*cross*t*t;
+    lilyPetalPositions.push(cross*width+.017*Math.sin(Math.PI*t)*t,arch+ripple+curl,r);
+    const color=new THREE.Color('#781226');
+    const midrib=Math.exp(-cross*cross*22);
+    color.lerp(new THREE.Color('#e2183c'),.44+.34*Math.sin(t*Math.PI)+.18*midrib);
+    color.lerp(new THREE.Color('#ff818b'),Math.abs(cross)**7*(.18+.10*Math.sin(t*28))); 
+    lilyPetalColors.push(color.r,color.g,color.b);
+    const a=i*(lilyPetalCols+1)+j;
+    if(i<lilyPetalRows&&j<lilyPetalCols)lilyPetalIndex.push(a,a+lilyPetalCols+1,a+1,a+1,a+lilyPetalCols+1,a+lilyPetalCols+2);
+  }
+}
+const petal=new THREE.BufferGeometry();
+petal.setAttribute('position',new THREE.Float32BufferAttribute(lilyPetalPositions,3));
+petal.setAttribute('color',new THREE.Float32BufferAttribute(lilyPetalColors,3));
+petal.setIndex(lilyPetalIndex);petal.computeVertexNormals();
+const petalMaterial=new THREE.MeshPhysicalMaterial({vertexColors:true,side:THREE.DoubleSide,color:'#fff7f7',
+  roughness:.55,clearcoat:.27,clearcoatRoughness:.53,emissive:'#5b0016',emissiveIntensity:.14});
+const stemMaterial=new THREE.MeshStandardMaterial({color:'#42614b',roughness:.82});
+const antherMaterial=new THREE.MeshStandardMaterial({color:'#fbc195',emissive:'#fbc195',emissiveIntensity:.08});
+const filamentMaterial=new THREE.MeshStandardMaterial({color:'#e14462',emissive:'#e14462',emissiveIntensity:.09});
+const potRim=new THREE.TorusGeometry(.108,.008,8,40);
+const lilyStyles={
+  redSpiderLily:{},
+  lilyMini:{tone:'#b37b9c',width:.79,stemScale:.67,count:2,size:.76},
+  lilyBowl:{tone:'#614377',width:1.85,vaseHeight:.6,spread:1.9,stemScale:.62,count:5},
+  lilyGarden:{tone:'#342b42',width:1.55,vaseHeight:1.52,spread:1.44,stemScale:1.23,count:6,size:1.22},
+  lilyTallVase:{tone:'#9b729f',profile:[[0,0],[.064,0],[.094,.025],[.098,.084],[.060,.16],[.050,.22],[.057,.25],[.050,.25],[.043,.22],[.049,.16],[.087,.080],[0,.022]],base:.237,stemScale:1.03,count:4,glass:true},
+  lilyMilkVase:{tone:'#d696ae',profile:[[0,0],[.074,0],[.112,.055],[.115,.104],[.089,.164],[.070,.182],[.078,.204],[.071,.207],[.060,.177],[.080,.161],[.103,.09],[0,.025]],base:.19,stemScale:.79,count:5},
+  lilyGift:{tone:'#e5adc3',base:.05,spread:1.38,count:6,wrap:true},
+  lilyPaper:{tone:'#c7a1d5',base:.04,spread:1.65,count:5,wrap:true,layFlat:true},
+  lilyAccent:{tone:'#544d79',width:.55,vaseHeight:1.38,stemScale:1.25,count:1,size:.92},
+};
+function makeLilyPot(style){
+  const {tone='#422a47',width=1,vaseHeight=1,base=.119*vaseHeight,
+    spread=1,stemScale=1,count=3,size=1,profile,wrap,layFlat,glass}=style;
+  const group=new THREE.Group();
+  if(wrap){
+    const paper=new THREE.MeshPhysicalMaterial({color:tone,side:THREE.DoubleSide,roughness:.88});
+    const lining=new THREE.MeshStandardMaterial({color:'#f5e1eb',side:THREE.DoubleSide,roughness:.94});
+    for(const [angle,height,material] of [[.20,.249,paper],[-.35,.205,lining]]){
+      const paperCone=new THREE.Mesh(new THREE.CylinderGeometry(height*.46,.024,height,8,1,true,angle,Math.PI*1.64),material);
+      paperCone.userData.lilyColorSurface=material===paper;
+      paperCone.position.y=height/2;paperCone.rotation.set(.075,angle,.045);group.add(paperCone);
+    }
+    const bandMaterial=new THREE.MeshStandardMaterial({color:'#8b3157',roughness:.51});
+    const band=new THREE.Mesh(new THREE.TorusGeometry(.040,.008,7,24),bandMaterial);
+    band.rotation.x=Math.PI/2;band.position.y=.069;group.add(band);
+    for(const side of [-1,1]){
+      const bow=new THREE.Mesh(new THREE.SphereGeometry(1,12,7),bandMaterial);
+      bow.scale.set(.043,.019,.011);bow.position.set(side*.038,.084,.041);bow.rotation.z=side*.35;group.add(bow);
+      const tail=new THREE.Mesh(new THREE.BoxGeometry(.017,.068,.005),bandMaterial);
+      tail.position.set(side*.024,.049,.044);tail.rotation.z=side*.24;group.add(tail);
+    }
+  } else {
+    const geometry=profile?new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),48):lilyPot;
+    const vase=new THREE.Mesh(geometry,new THREE.MeshPhysicalMaterial({color:tone,roughness:glass?.15:.32,
+      clearcoat:.56,clearcoatRoughness:.28,metalness:glass?.18:.04,transparent:!!glass,opacity:glass?.78:1}));
+    vase.userData.lilyPot=true;
+    vase.userData.lilyColorSurface=true;
+    vase.scale.set(width,vaseHeight,width);group.add(vase);
+    if(!profile){
+      const trim=new THREE.MeshStandardMaterial({color:'#b787a0',roughness:.31,metalness:.58});
+      const rim=new THREE.Mesh(potRim,trim);
+      rim.rotation.x=Math.PI/2;rim.scale.setScalar(width);rim.position.y=.136*vaseHeight;group.add(rim);
+      const soil=new THREE.Mesh(new THREE.CylinderGeometry(.097*width,.086*width,.013,24),
+        new THREE.MeshStandardMaterial({color:'#322330',roughness:1}));
+      soil.position.y=base;group.add(soil);
+    }
+  }
+  const groups=new Map();
+  const batch=(geo,mat,matrix)=>{
+    const parts=groups.get(mat)??[];
+    if(matrix)geo.applyMatrix4(matrix);
+    if(!geo.index)geo.setIndex(Array.from({length:geo.getAttribute('position').count},(_,n)=>n));
+    for(const k of Object.keys(geo.attributes))if(k!=='position'&&k!=='normal'&&!(mat===petalMaterial&&k==='color'))geo.deleteAttribute(k);
+    parts.push(geo);groups.set(mat,parts);
+  };
+  const stems=[[.009,.52,-.019],[-.085,.38,.024],[.088,.422,.014],[-.052,.469,-.071],[.045,.35,.09],[.066,.49,-.113]].slice(0,count);
+  for(const [i,[dx,h,dz]] of stems.entries()){
+    const start=new THREE.Vector3(dx*.14,base,dz*.5);
+    const top=new THREE.Vector3(dx*spread,base+(h-.119)*stemScale,dz*spread);
+    const bend=start.clone().lerp(top,.70);
+    bend.x*=.74;
+    const stem=new THREE.CatmullRomCurve3([start,bend,top]);
+    batch(new THREE.TubeGeometry(stem,10,.005,6,false),stemMaterial);
+    for(let j=0;j<6;j++){
+      const angle=j*Math.PI/3+i*.37;
+      const rotation=new THREE.Matrix4().makeRotationY(angle);
+      batch(petal.clone(),petalMaterial,rotation.clone().setPosition(top));
+      const filamentLength=.168+.016*Math.sin(i+j*1.7);
+      const tip=new THREE.Vector3(.016,.102+.014*Math.cos(j*2.1),filamentLength+.028).applyMatrix4(rotation).add(top);
+      const middle=new THREE.Vector3(.005,.079,.086).applyMatrix4(rotation).add(top);
+      const wing=new THREE.Vector3(.008,.126,filamentLength*.87).applyMatrix4(rotation).add(top);
+      const fil=new THREE.CatmullRomCurve3([top,middle,wing,tip]);
+      batch(new THREE.TubeGeometry(fil,19,.0012,5,false),filamentMaterial);
+      const anther=new THREE.SphereGeometry(.0043,9,6);
+      anther.scale(.46,1.32,.79);anther.translate(tip.x,tip.y,tip.z);
+      batch(anther,antherMaterial);
+    }
+  }
+  for(const sign of [-1,1]){
+    const points=[],colors=[],indices=[];
+    for(let i=0;i<=12;i++){
+      const t=i/12,w=.021*Math.sin(t*Math.PI)**.9;
+      for(let j=-1;j<=1;j++){
+        points.push(sign*(.19*t)+w*j,base+(.253*t-.16*t*t)*stemScale,.04+.079*t+Math.abs(j)*w*.43);
+        const color=new THREE.Color(j===0?'#879968':'#345746');
+        colors.push(color.r,color.g,color.b);
+      }
+      if(i<12){const a=i*3;indices.push(a,a+3,a+1,a+1,a+3,a+4,a+1,a+4,a+2,a+2,a+4,a+5);}
+    }
+    const leaf=new THREE.BufferGeometry();
+    leaf.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    leaf.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    leaf.setIndex(indices);leaf.computeVertexNormals();
+    const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.64});
+    const mesh=new THREE.Mesh(leaf,material);group.add(mesh);
+  }
+  for(const [mat,parts] of groups){
+    const geo=mergeGeometries(parts);
+    parts.forEach(part=>part.dispose());
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.castShadow=mat===petalMaterial;mesh.receiveShadow=true;group.add(mesh);
+  }
+  const plant=new THREE.Group();
+  if(layFlat) group.rotation.x=Math.PI*.47;
+  group.scale.setScalar(size);plant.add(group);
+  const bounds=new THREE.Box3().setFromObject(plant,true);
+  const center=bounds.getCenter(new THREE.Vector3());
+  group.position.set(layFlat?-center.x:0,-bounds.min.y,layFlat?-center.z:0);
+  return plant;
+}
+const lilyColors=[
+  ['dusty-rose','Toz pembe','#c58f9f'],
+  ['lavender','Lavanta','#b6a1d6'],
+  ['rose','Pastel pembe','#edb8ce'],
+  ['plum','Koyu mor','#674470'],
+  ['ink','Gece siyahı','#302633'],
+  ['pearl','İnci beyazı','#eae0ee'],
+  ['sage','Adaçayı','#8da797'],
+  ['blue','Buz mavisi','#a1bfd8'],
+];
+const lilyColorVariants=new Map();
+for(const [kind,defaultName] of [
+  ['redSpiderLily','Erik moru'],['lilyMini','Gül kurusu'],['lilyBowl','Menekşe'],
+  ['lilyGarden','Koyu erik'],['lilyTallVase','Dumanlı lila'],['lilyMilkVase','Gül pembesi'],
+  ['lilyAccent','Gece mavisi'],['lilyGift','Pudra pembesi'],['lilyPaper','Leylak'],
+]){
+  const label=catalog[kind];
+  const variants=[{id:kind,name:defaultName,color:lilyStyles[kind].tone??'#422a47'}];
+  itemColorFamily.set(kind,kind);
+  for(const [suffix,name,color] of lilyColors){
+    const id=kind+'-'+suffix;
+    catalog[id]=label+' · '+name;
+    lilyColorVariants.set(id,{kind,color});
+    itemColorFamily.set(id,kind);
+    variants.push({id,name,color});
+  }
+  colorFamilies.set(kind,{label,variants});
+}
+const lilyTemplates=new Map();
+export function redSpiderLily(tint,kind='redSpiderLily'){
+  if(!lilyTemplates.has(kind))lilyTemplates.set(kind,makeLilyPot(lilyStyles[kind]));
+  const plant=lilyTemplates.get(kind).clone(true);
+  plant.traverse(part=>{
+    if(!part.isMesh) return;
+    part.geometry=part.geometry.clone();
+    part.material=part.material.clone();
+    if(tint && part.userData.lilyColorSurface) part.material.color.set(tint);
+  });
+  return plant;
+}
+
 export function furniture(kind) {
+  const lilyColor=lilyColorVariants.get(kind);
+  if(lilyColor) return redSpiderLily(lilyColor.color,lilyColor.kind);
+  if(Object.hasOwn(lilyStyles,kind))return redSpiderLily(undefined,kind);
   const imported = importedFurniture(kind);
   if (imported) return imported;
   const group = new THREE.Group();

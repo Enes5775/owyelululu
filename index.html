@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#302721">
+<meta name="theme-color" content="#201725">
 <title>seni elleyecem</title>
-<link rel="stylesheet" href="./style.css?v=moon-wardens-1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&amp;family=DM+Sans:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="./style.css?v=kuromi-relief-1">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -30,8 +31,12 @@
   </button>
 </div>
 </div>
-<aside id="panel">
-  <h2 id="panel-title">Ayarlar</h2>
+<aside id="panel" aria-labelledby="panel-title">
+  <div class="panel-heading">
+    <span class="panel-buddy" aria-hidden="true"></span>
+    <h2 id="panel-title">Ayarlar</h2>
+    <span class="panel-kuromi" aria-hidden="true"></span>
+  </div>
   <div id="options">
     <button id="try-red-moon" type="button" hidden>Kırmızı Ay’ı Dene</button>
     <div id="cat-options">
@@ -54,13 +59,19 @@
     <button id="undo" disabled>Geri al · Z</button>
     <label id="align-option"><input type="checkbox" id="align"> 10 cm hizalama</label>
     <details id="journal"><summary>Yerleşme defteri <span id="journal-count"></span></summary><ul id="tasks"></ul></details>
-    <label>Atmosfer <select id="mood"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option></select></label>
-    <label>Ses <input id="volume" aria-label="Ses düzeyi" type="range" min="0" max="100" value="80"></label>
-    <label>Rüya müziği <input id="music-volume" aria-label="Rüya müziği ses düzeyi" type="range" min="0" max="100" value="100"></label>
-    <label>Adım <input id="step-volume" aria-label="Adım sesi düzeyi" type="range" min="0" max="100" value="75"></label>
-    <label>Kedi <input id="cat-volume" aria-label="Kedi sesi düzeyi" type="range" min="0" max="100" value="80"></label>
-    <label>Grafik <select id="graphics"><option value="quality">Yüksek</option><option value="medium">Orta</option><option value="light">Düşük</option></select></label>
-    <label><input id="night-effects" type="checkbox" checked> Gece ışık efektleri</label>
+    <div id="settings-groups">
+      <fieldset><legend>Görüntü</legend>
+        <label>Atmosfer <select id="mood"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option></select></label>
+        <label>Grafik <select id="graphics"><option value="quality">Yüksek</option><option value="medium">Orta</option><option value="light">Düşük</option></select></label>
+        <label><input id="night-effects" type="checkbox" checked> Gece ışık efektleri</label>
+      </fieldset>
+      <fieldset><legend>Ses</legend>
+        <label>Genel <input id="volume" aria-label="Ses düzeyi" type="range" min="0" max="100" value="80"></label>
+        <label>Rüya müziği <input id="music-volume" aria-label="Rüya müziği ses düzeyi" type="range" min="0" max="100" value="100"></label>
+        <label>Adım <input id="step-volume" aria-label="Adım sesi düzeyi" type="range" min="0" max="100" value="75"></label>
+        <label>Kedi <input id="cat-volume" aria-label="Kedi sesi düzeyi" type="range" min="0" max="100" value="80"></label>
+      </fieldset>
+    </div>
     <div id="paint-option"><label>Özel renk <input id="color" type="color" value="#d4a8bd"></label><div id="swatches" aria-label="Renk paleti"></div><label>Fırça genişliği <input id="brush-size" type="range" min="12" max="65" value="32"></label></div>
     <div id="item-option">
       <div id="catalog-search-row">
@@ -75,20 +86,30 @@
       <div id="inventory-return">Yuvadan kaldırmak için buraya bırak</div>
     </div>
   </div>
-  <p id="hint"></p>
-  <button id="resume">Eve dön</button>
+  <div class="panel-footer"><p id="hint"></p><button id="resume">Eve dön</button></div>
 </aside>
-<section id="intro">
-  <button id="start" disabled><span aria-hidden="true">☾</span> Oyna</button>
+<section id="intro" aria-label="Oyun başlangıcı">
+  <button id="start" type="button" disabled><span aria-hidden="true">☾</span> Oyna</button>
   <p id="loading" role="status">Ev yükleniyor…</p>
 </section>
+<dialog id="dream-result" class="storybook-dialog" aria-labelledby="dream-result-title">
+  <header><h2 id="dream-result-title">Rüya sona erdi</h2></header>
+  <div class="storybook-content result-content">
+    <img class="result-kuromi" src="./assets/kuromi/result.webp" alt="">
+    <dl class="storybook-stats">
+      <div><dt>Tamamlanan dalga</dt><dd id="result-waves"></dd></div>
+      <div><dt>Büyüden kurtulan hayvan</dt><dd id="result-score"></dd></div>
+    </dl>
+  </div>
+  <form method="dialog" class="storybook-actions"><button id="result-resume" type="button" autofocus>Eve dön</button></form>
+</dialog>
 <dialog id="variant-dialog" aria-labelledby="variant-title">
   <div id="variant-heading"><h2 id="variant-title"></h2><form method="dialog"><button>Kapat</button></form></div>
   <div id="variant-list"></div>
 </dialog>
 <dialog id="proposal-letter" aria-labelledby="proposal-letter-title">
   <div class="proposal-paper">
-    <span class="proposal-seal" aria-hidden="true">♥</span>
+    <img class="letter-kuromi" src="./assets/kuromi/letter.webp" alt="">
     <h2 id="proposal-letter-title">
       <span>Seni seviyorum Asyam.</span>
       Benimle evlenir misin?
@@ -98,7 +119,7 @@
 </dialog>
 <div id="red-moon-hud" hidden>
   <div class="raid-wave">
-    <i class="raid-skull" aria-hidden="true"></i>
+    <img class="wave-buddy" src="./assets/kuromi/pause.webp" alt="">
     <strong></strong><span id="raid-enemies"></span>
   </div>
   <div class="raid-boss" hidden><span></span><progress aria-label="Boss canı"></progress></div>
@@ -118,15 +139,15 @@
   </div>
   <div class="raid-controls" id="raid-controls"></div>
 </div>
-<section id="red-moon-shop" aria-label="Dalga mağazası" hidden>
-  <div class="raid-shop-head"><i class="raid-skull" aria-hidden="true"></i><h2>Hazırlık mağazası</h2><output></output></div>
+<section id="red-moon-shop" role="region" aria-labelledby="shop-heading" hidden>
+  <div class="raid-shop-head"><img class="shop-buddy" src="./assets/kuromi/catalog.webp" alt=""><h2 id="shop-heading">Hazırlık mağazası</h2><output></output></div>
   <progress id="raid-shop-time" max="20" aria-label="Hazırlık süresi"></progress>
   <p id="raid-shop-note" aria-live="polite"></p>
   <div class="raid-shop-grid"></div>
   <button id="red-moon-next" type="button">Dalga başlasın <kbd>Enter</kbd></button>
 </section>
-<section id="red-moon-pause" aria-label="Rüya duraklatıldı" hidden>
-  <h2>Rüya duraklatıldı</h2>
+<section id="red-moon-pause" aria-labelledby="pause-heading" hidden>
+  <div class="pause-heading"><img class="pause-kuromi" src="./assets/kuromi/pause.webp" alt=""><h2 id="pause-heading">Rüya duraklatıldı</h2><img class="pause-kuromi" src="./assets/kuromi/result.webp" alt=""></div>
   <fieldset class="raid-audio"><legend>Ses ayarları</legend>
     <label>Genel ses <input id="raid-volume-master" type="range" min="0" max="100"><output for="raid-volume-master"></output></label>
     <label>Rüya müziği <input id="raid-volume-music" type="range" min="0" max="100"><output for="raid-volume-music"></output></label>
@@ -145,7 +166,7 @@
   </div>
 </div>
 <script type="module">
-import('./game.mjs?v=moon-replay-1').catch(error => {
+import('./game.mjs?v=kuromi-vase-colors-2').catch(error => {
   document.querySelector('#loading').textContent = 'Ev yüklenemedi. İnternet bağlantısını ve WebGL desteğini kontrol edip sayfayı yenile.';
   console.error(error);
 });

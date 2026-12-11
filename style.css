@@ -498,7 +498,7 @@ body:has(#proposal-letter[open]) #panel { visibility:hidden; }
 #panel #item-search::placeholder,#clean-remaining,#panel #journal-count {color:#dfc7e9}
 #catalog-grid img {background:radial-gradient(ellipse at 50% 38%,#f7ecf5,#d8c4df)}
 #panel :focus-visible,#hotbar :focus-visible,#variant-dialog :focus-visible {outline:2px solid #ffbee1;outline-offset:2px}
-#red-moon-hud[data-armed="false"] :is(.raid-ammo,.raid-bag),#red-moon-hud[data-injured="false"] .raid-health,#red-moon-hud[data-wave="false"] .raid-wave {display:none}
+#red-moon-hud[data-armed="false"] :is(.raid-ammo,.raid-bag),#red-moon-hud[data-wave="false"] .raid-wave {display:none}
 #red-moon-hud[data-hurt="true"]:before {content:"";position:fixed;inset:0;box-shadow:inset 0 0 9vmin #a225455c;pointer-events:none}
 .raid-shop-group {grid-column:1/-1;margin:8px 2px 1px;color:#edc8ee;font:700 .83rem system-ui;letter-spacing:.05em}
 .raid-shop-grid .raid-shop-reason {color:#e8abd5}
@@ -513,3 +513,441 @@ body:has(#proposal-letter[open]) #panel { visibility:hidden; }
 .raid-audio{margin:12px 0;padding:8px 12px;border:1px solid #795471;border-radius:12px}.raid-audio legend{padding:0 5px;color:#e4c8ed}.raid-audio label{display:grid;grid-template-columns:6rem minmax(3rem,1fr) 3rem;align-items:center;gap:.5rem;margin:.4rem 0}.raid-audio input{width:100%;accent-color:#e1a4cd}.raid-audio output{text-align:right;font-variant-numeric:tabular-nums}
 
 .raid-boss:not([hidden]){position:absolute;top:clamp(6rem,15vh,9rem);left:50%;transform:translateX(-50%);width:min(17rem,78vw);display:grid;gap:.3rem;padding:.45rem .75rem;background:#201526ec;border:1px solid #ad749b;border-radius:.75rem;text-align:center;color:#ffdfef}.raid-boss progress{width:100%;height:.45rem;accent-color:#ed8eb9}
+
+/* Black cherry, lilac enamel, and rose stitching unite the home and dream interfaces. */
+:root {
+  --night-ink:#17121f;
+  --night-paper:#2b2233;
+  --night-inset:#211a29;
+  --night-edge:#776486;
+  --night-type:#fcf1fa;
+  --night-muted:#decbdf;
+  --lilac-accent:#cbb8f5;
+  --rose-accent:#ffb7d5;
+  --metal:linear-gradient(115deg,#eee0ff,#e6cef6 52%,#ffcbe0);
+  --velvet:linear-gradient(138deg,#36263a 0%,#251d2e 55%,#211a29 100%);
+  --night-shadow:inset 0 1px #ffe1fb21,0 12px 32px #120b1a59;
+  font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+}
+body {color:var(--night-type)}
+button,select,input {accent-color:var(--rose-accent)}
+:is(button,summary,input,select):focus-visible {outline:2px solid #ffd4ed;outline-offset:2px}
+#panel,#variant-dialog,#red-moon-shop,#red-moon-pause {
+  border:1px solid var(--night-edge);
+  background:var(--velvet);
+  box-shadow:var(--night-shadow),0 0 0 3px #20172680;
+  border-radius:22px;color:var(--night-type);
+  scrollbar-color:#745f81 var(--night-inset);
+}
+body.started:not(.playing,.red-moon) #panel {
+  inset:auto auto max(151px,calc(env(safe-area-inset-bottom) + 143px)) 50%;
+  display:flex;flex-direction:column;width:min(720px,calc(100% - 28px));
+  max-height:calc(100dvh - 177px);
+  padding:0;overflow:hidden;
+}
+.panel-heading,.panel-footer,.pause-heading {display:flex;align-items:center;gap:12px}
+.panel-heading,.pause-heading,.raid-shop-head {
+  background:linear-gradient(102deg,#5c3b5f55,transparent 65%);
+}
+.panel-heading {
+  flex:none;min-height:62px;padding:12px 20px;
+  border-bottom:1px solid #c7a2c133;
+}
+.panel-monogram,.raid-shop-head > i,.pause-heading > i {flex:none}
+.panel-monogram,.start-seal {
+  display:grid;place-items:center;border:1px solid #b98fa67a;
+  background:linear-gradient(148deg,#51334f,#261e35);border-radius:13px;
+}
+.panel-monogram {width:38px;height:38px}
+#panel-title,#red-moon-shop h2,#red-moon-pause h2,#variant-heading h2 {
+  margin:0;color:#fff1f7;letter-spacing:-.025em;
+  font:600 clamp(1.25rem,3.5vw,1.7rem)/1.16 Georgia,serif;
+}
+.kuromi-pin {
+  display:none;width:45px;height:45px;margin:-5px 1px -5px auto;object-fit:cover;
+  border:3px solid #f9e4f1;border-bottom-width:6px;border-radius:4px;
+  rotate:6deg;box-shadow:1px 3px 6px #130d1b80;
+}
+body[data-overlay="settings"] .kuromi-pin {display:block}
+body.playing .panel-heading {display:none}
+body.started:not(.playing) #options {
+  margin:0;padding:12px clamp(12px,2vw,20px);overflow:auto;min-height:0;align-content:start;
+}
+#panel .panel-footer {
+  flex:none;justify-content:space-between;padding:10px clamp(12px,2vw,20px);
+  border-top:1px solid #c7a2c133;background:var(--night-inset);
+}
+#panel .panel-footer #hint {margin:0;color:var(--night-muted);font-size:.8rem}
+#panel button,#panel select,#variant-dialog button {
+  color:var(--night-type);background:#46334c;border-color:#775c7f;
+}
+#panel button:hover:not(:disabled),#variant-dialog button:hover {
+  background:#593e5e;border-color:#c59dbb;color:white;
+}
+#panel button[aria-pressed="true"],#variant-list button[aria-pressed="true"] {
+  background:#583d5d;color:white;border-color:var(--rose-accent);
+  box-shadow:inset 0 0 0 1px var(--rose-accent);
+}
+#panel #resume,#red-moon-next,#red-moon-resume {
+  margin:0;min-height:38px;padding:7px 19px;flex:none;
+  background:var(--metal);border:1px solid #fff0ff;color:var(--night-ink);
+  font-weight:750;box-shadow:inset 0 -2px #bc95c1;
+}
+#panel #resume:hover,#red-moon-next:hover,#red-moon-resume:hover {background:#ffe2f2;color:var(--night-ink)}
+#settings-groups {width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#settings-groups fieldset,.raid-audio {
+  min-width:0;margin:0;padding:7px 12px 8px;border:1px solid #624c68;
+  border-radius:13px;background:#201925;
+}
+#settings-groups legend,.raid-audio legend {color:#f8c8df;font-weight:650;padding:0 6px}
+#settings-groups label,.raid-audio label,#target-light label,#paint-option label {
+  min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:.87rem;min-height:34px;
+}
+#settings-groups label + label,.raid-audio label + label {border-top:1px solid #8c71912b}
+#settings-groups label:has(input[type="checkbox"]) {justify-content:start}
+#settings-groups :is(select,input[type="range"]) {width:50%;min-width:65px}
+#settings-groups select {padding:3px 5px}
+body:not([data-overlay="settings"]) #settings-groups {display:none}
+#panel #try-red-moon {background:#572a45;color:#ffe3ed;border-color:#bb7f9c}
+body[data-overlay="settings"] #try-red-moon {order:2;margin-inline-start:auto}
+#catalog-search-row {margin-bottom:10px;align-items:stretch}
+#panel #item-search {padding:9px 12px;border-color:#897492;background:#191520;color:var(--night-type)}
+#panel #item-search:focus {outline:2px solid var(--lilac-accent);outline-offset:-2px}
+#panel #moon-collection {background:#51334f;color:#ffdaea}
+#catalog-grid {grid-template-columns:repeat(auto-fill,minmax(min(129px,100%),1fr));gap:8px;max-height:37dvh;padding:2px 3px 4px}
+#catalog-grid .variant-card {gap:0;min-width:0}
+#panel #catalog-grid button {min-width:0;border-radius:12px;padding:5px 5px 8px;background:#362a3e}
+#panel #catalog-grid button:hover {background:#513853}
+#panel #catalog-grid button[aria-pressed="true"] {background:#523951}
+#catalog-grid img {border-radius:8px;height:76px;object-fit:contain}
+#catalog-grid .variant-card > button:first-child {border-radius:12px 12px 0 0}
+#panel #catalog-grid .variant-trigger {
+  min-height:27px;border-top:0;border-radius:0 0 12px 12px;padding:3px;
+  color:#eac6df;background:#281e2f;font-size:.72rem;
+}
+#catalog-grid .preview-fallback {color:#503550;background:#eadcec}
+#slot-actions {font-size:.83rem}
+#inventory-return {color:var(--night-muted);border-color:#9b7a96;background:#231c2a}
+#panel #journal,#panel #target-light,#paint-option {
+  background:var(--night-inset);color:var(--night-type);border:1px solid #6f5778;border-radius:12px
+}
+#panel #journal-count,#panel #tasks .done {color:#f5badd}
+#paint-option {width:100%;padding:10px 14px}
+#swatches {margin:8px 0;gap:7px}
+#photo-options {padding:4px 0}
+#photo-options input::file-selector-button {
+  background:#50394f;color:white;border:1px solid #90718e;border-radius:8px;padding:6px 11px;
+}
+#cat-options {width:100%}
+#cat-options h3 {color:var(--rose-accent)}
+#variant-dialog {max-height:85dvh;overflow:auto}
+#variant-dialog::backdrop {background:#150e20b5}
+#variant-list button {min-height:42px}
+#proposal-letter {border-color:#e6bbd7;background:repeating-linear-gradient(135deg,#97677e 0 8px,#c897a9 8px 16px)}
+.proposal-paper {background:radial-gradient(ellipse at 50% 0,#ffdde7,transparent 65%),#fff5ef}
+.proposal-seal {background:#834564}
+#start {
+  display:inline-flex;align-items:center;justify-content:space-between;gap:15px;
+  padding:6px 17px 6px 7px;min-height:54px;min-width:174px;border-radius:18px;
+  background:var(--metal);color:var(--night-ink);border-color:#fae5f4;
+  font:700 1.28rem/1 Georgia,serif;box-shadow:0 4px 0 #794e76,0 9px 22px #271b3b75;
+}
+#start::before {content:none}
+#start .start-seal {width:37px;height:37px;margin:0}
+.play-arrow {width:0;height:0;border-block:5px solid transparent;border-left:7px solid currentColor}
+#intro #loading {color:white;text-shadow:0 1px 3px #211222}
+#hotbar {
+  padding:6px;gap:5px;border-color:#9d809e;
+  border-radius:16px;background:var(--velvet);box-shadow:var(--night-shadow)
+}
+#hotbar button {border-radius:10px;color:#f7eafa;background:#403044;border-color:#69516e}
+#hotbar button[data-empty="true"] {background:#221b29;border-color:#755f7a;color:#d7bdd8}
+#hotbar button[aria-pressed="true"] {
+  background:var(--metal);color:var(--night-ink);border-color:#fff0ff;box-shadow:0 0 0 1px #dc9dc8;
+}
+#hotbar button[aria-pressed="true"]::after {content:"";position:absolute;bottom:1px;width:20px;height:2px;background:#96547f;border-radius:2px}
+#hotbar button[aria-pressed="true"] kbd {background:#4e334b;color:#fff0fa}
+#hotbar kbd,#proposal-slot kbd {border:1px solid #bda3b750;background:#281c2d;color:#f5d9e8}
+#clean-summary,#equipped,#focus-label,body.started header,#mouse-menu {
+  border:1px solid #987a9c;color:#fff2fb;background:#291e30ef;box-shadow:0 4px 12px #25142e4d;
+}
+#clean-summary {gap:8px}
+#clean-progress::-webkit-progress-value {background:var(--metal)}
+#clean-progress::-moz-progress-bar {background:var(--metal)}
+#equipped {font-weight:650}
+#focus-label {width:max-content;max-width:85vw}
+body.playing #panel .panel-footer {border:0;background:none;padding:0}
+body.playing #panel {border-radius:10px;background:#261d2be8}
+#proposal-slot {border-radius:12px;background:#f2d1e1;border-color:#ffe6f1}
+#touch button {border-color:#927298;color:var(--night-type);background:#33273ceb;box-shadow:0 2px 4px #140c1c60}
+#touch #action {background:var(--metal);color:var(--night-ink)}
+
+/* Battle information occupies fixed corners throughout the encounter, including its opening. */
+#red-moon-hud {
+  --raid-text:var(--night-type);--raid-muted:#e3d1e5;--raid-pink:var(--rose-accent);
+  inset:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+    max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+}
+.raid-wave {
+  min-width:176px;gap:3px;margin:0 auto;padding:8px 29px;
+  grid-template-columns:auto auto;align-items:center;justify-content:center;column-gap:9px;
+  background:var(--velvet);border-radius:10px 10px 22px 22px;border-color:#a182a4;
+}
+.raid-wave .raid-skull {grid-column:1;grid-row:1;scale:.8}
+.raid-wave strong {grid-column:2;grid-row:1;font-size:clamp(1.22rem,2.7vw,2.1rem);letter-spacing:-.025em}
+.raid-wave span {grid-column:1/-1}
+.raid-wave::before,.raid-wave::after {font-size:.65rem;top:48%;opacity:.8}
+.raid-wave::before {left:9px}.raid-wave::after {right:9px}
+.raid-boss:not([hidden]) {
+  position:relative;left:auto;top:auto;transform:none;width:min(220px,80vw);
+  margin:5px auto 0;gap:3px;background:#301929f5;border-color:#df94b0;
+}
+.raid-boss span {font-size:.76rem;font-weight:650}
+#raid-notice {padding:5px 12px;max-width:min(88%,430px);margin:7px auto 0}
+.raid-stats {
+  inset:auto 0 0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:8px;align-items:end;
+}
+.raid-card {
+  border:1px solid #987c9e;border-radius:14px;background:var(--velvet);
+  box-shadow:var(--night-shadow);width:min(100%,195px);
+}
+.raid-health {grid-area:1/1;justify-self:start;border-inline-start:3px solid var(--rose-accent)}
+.raid-ammo {grid-area:1/3;justify-self:end;text-align:right;grid-template-columns:minmax(0,1fr) auto;border-inline-end:3px solid var(--lilac-accent)}
+.raid-ammo > i {grid-column:2;grid-row:1}
+.raid-ammo > div {grid-column:1;grid-row:1}
+.raid-bag {grid-area:1/2;justify-self:center;width:max-content;max-width:40vw;background:#291e30ed}
+.raid-health strong,.raid-ammo strong {font-weight:800;font-size:clamp(1.45rem,3.3vw,2.25rem);font-variant-numeric:tabular-nums}
+.raid-card-icon,.raid-rounds {background:#51374d;box-shadow:inset 0 1px #f9d5ef44;border-radius:11px}
+.raid-health progress {height:8px}
+.raid-controls {bottom:53px;border:1px solid #a180a14d;border-radius:8px;padding:4px 9px;max-width:min(52vw,550px)}
+#red-moon-shop {width:min(710px,calc(100% - 26px));gap:0;padding:0;max-height:89dvh;overflow:hidden}
+.raid-shop-head,.pause-heading {padding:15px 19px;margin:0;border-bottom:1px solid #76596f}
+#red-moon-shop output {background:#211624;border:1px solid #705371;color:#ffdbed}
+#raid-shop-time {border-radius:0;height:3px}
+#raid-shop-note {margin:10px 17px 3px;font-size:.8rem}
+#red-moon-shop .raid-shop-grid {padding:4px 17px 12px;gap:7px}
+.raid-shop-group {
+  display:flex;align-items:center;gap:8px;margin:10px 0 1px;color:#f5cbe0;
+  font-size:.85rem;letter-spacing:.015em
+}
+.raid-shop-group::after {content:"";height:1px;flex:1;background:linear-gradient(90deg,#98789777,transparent)}
+.raid-shop-grid button {padding:9px;gap:8px;align-items:start;border-radius:11px;background:#362939;border-color:#795a78}
+.raid-shop-grid button > i {align-self:center;width:29px;height:29px;background:#573d56;border:1px solid #ac7da155;color:#ffd3e5}
+.raid-shop-grid button > b {align-self:center;background:#291d2d;padding:3px 5px;border-radius:6px;color:#fbd3e4;font-size:.72rem}
+.raid-shop-grid button[aria-disabled="true"] {opacity:1;color:#d5c1d3;background:#2b222f;border-color:#58465b}
+.raid-shop-grid button[aria-disabled="true"] > i {color:#c7a7be;background:#3e2f40}
+.raid-shop-grid small {color:#e0cede;font-size:.73rem;line-height:1.25}
+.raid-shop-grid .raid-shop-reason {color:#e8b9d0}
+#red-moon-next {width:calc(100% - 34px);margin:0 17px 13px;min-height:40px}
+#red-moon-pause {padding:0 14px 15px;width:min(370px,calc(100% - 24px))}
+.pause-heading {margin:0 -14px 13px;justify-content:center}
+#red-moon-pause h2 {margin:0}
+#red-moon-pause .raid-audio {text-align:left;margin-bottom:12px}
+#red-moon-pause .raid-audio label {display:grid;grid-template-columns:6rem minmax(30px,1fr) 2.5rem}
+.raid-audio output {color:var(--lilac-accent)}
+#red-moon-pause > button {min-height:38px;width:100%;margin:3px 0}
+#red-moon-wake {background:transparent}
+@media (max-width:650px) {
+  #red-moon-shop .raid-shop-grid {grid-template-columns:1fr}
+  .raid-shop-grid button {grid-template-columns:29px minmax(0,1fr) auto}
+  .raid-shop-grid button > i {display:grid}
+  .raid-card {width:min(100%,155px)}
+  .raid-bag {width:max-content;max-width:min(36vw,175px)}
+  .raid-controls {bottom:75px;max-width:80vw}
+}
+@media (max-width:520px) {
+  body.started:not(.playing,.red-moon) #panel {
+    width:calc(100% - 16px);bottom:132px;max-height:calc(100dvh - 145px);
+  }
+  #settings-groups {grid-template-columns:1fr;gap:7px}
+  #settings-groups fieldset {padding:4px 9px}
+  .panel-heading {min-height:48px;padding:8px 12px}
+  .panel-monogram {width:30px;height:30px}.panel-monogram .raid-skull {scale:.77}
+  .kuromi-pin {height:35px;width:35px;margin-block:-3px}
+  #catalog-grid {grid-template-columns:repeat(auto-fill,minmax(min(95px,100%),1fr));max-height:37dvh;gap:5px}
+  #catalog-grid img {height:60px}
+  #hud {padding-inline:3px}
+  #hotbar {gap:3px;padding:4px}
+  #hotbar button {grid-template-rows:27px auto}
+  #hotbar span {font-size:.61rem}
+  #proposal-slot {min-width:40px;padding-inline:4px}
+  .hud-slots:has(#proposal-slot:not([hidden])) {gap:3px}
+  #red-moon-hud {inset-inline:8px}
+  .raid-stats {grid-template-columns:1fr 1fr;row-gap:4px}
+  .raid-bag {grid-area:1/1/2/3;max-width:100%;justify-self:center;width:auto;padding:3px 8px}
+  .raid-health {grid-area:2/1}.raid-ammo {grid-area:2/2}
+  .raid-controls {bottom:107px}
+  .raid-card strong {font-size:1.35rem}.raid-bag strong {font-size:.83rem}
+}
+@media (pointer:coarse) {
+  body.playing #hud {bottom:max(106px,calc(env(safe-area-inset-bottom) + 100px))}
+  body.playing #panel {display:none}
+  body.red-moon #touch {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;inset-inline:8px;bottom:max(7px,env(safe-area-inset-bottom))}
+  body.red-moon #touch > div:nth-child(2) {display:none}
+  body.red-moon #red-moon-touch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,154px);justify-self:end;gap:4px}
+  body.red-moon #touch button {padding:2px 5px;min-height:40px}
+  .raid-stats {bottom:94px}
+  .raid-controls {display:none}
+}
+@media (max-height:520px) and (orientation:landscape) {
+  body.started:not(.playing,.red-moon) #panel {bottom:69px;max-height:calc(100dvh - 76px)}
+  body.started:not(.playing) #hud {gap:2px;bottom:3px}
+  body.started:not(.playing) :is(#clean-summary,#equipped) {display:none}
+  .panel-heading,.raid-shop-head,.pause-heading {min-height:0;padding-block:6px}
+  .panel-monogram,.kuromi-pin {height:27px;width:27px}
+  #red-moon-hud {inset-block:5px}
+  .raid-wave {padding-block:3px;min-width:135px}
+  .raid-wave strong {font-size:1.2rem}
+  #raid-notice {margin-top:3px;padding-block:2px}
+  .raid-card {padding:4px 8px}
+  .raid-card strong {font-size:1.4rem}.raid-bag strong {font-size:.8rem}
+  #red-moon-pause {max-height:96dvh}
+  #red-moon-shop {max-height:96dvh}
+}
+@media (prefers-reduced-motion:reduce) {
+  #hotbar button,#catalog-grid button,.raid-shop-grid button,#clean-progress {transition:none}
+}
+
+/* Storybook front end */
+:root {
+  --plum-midnight:#211629;
+  --plum-surface:#302039;
+  --plum-edge:#76519a;
+  --story-lavender:#bfa0e2;
+  --story-pink:#e8b3d0;
+  --story-text:#f9f0fa;
+  --story-muted:#cbbdce;
+  --story-display:"Cormorant Garamond", Georgia, serif;
+  font-family:"DM Sans", system-ui, sans-serif;
+}
+#intro {z-index:9}
+#start {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-width:155px; padding:13px 32px; border-radius:32px;
+  background:#ffe1ba; color:#503c34; border-color:#fff1db;
+  box-shadow:0 5px 0 #aa7b65,0 10px 26px #50372642;
+}
+#start:hover:not(:disabled) {background:#ffebce}
+#intro #loading {color:#fff7ed;text-shadow:0 1px 4px #211629}
+
+.storybook-dialog {
+  isolation:isolate;
+  width:min(440px,calc(100% - 26px));
+  max-height:calc(100dvh - 26px);
+  padding:0;
+  color:var(--story-text);
+  background:linear-gradient(#211629b5,#211629f5),#211629 url("./gothic-dollhouse.webp") center/cover;
+  border:1px solid #bfa0e2;
+  border-radius:24px 10px;
+  box-shadow:0 24px 95px #110a18d9;
+}
+.storybook-dialog::backdrop {background:#110a18bd}
+.storybook-dialog header {
+  position:static;
+  padding:16px 20px;
+  border:0;
+  border-bottom:1px solid #76519a;
+  border-radius:0;
+  background:#302039bb;
+  box-shadow:none;
+}
+.storybook-dialog h2 {margin:0;font:700 2rem/1 var(--story-display)}
+.storybook-content {display:flow-root;padding:16px 20px}
+.storybook-content p {margin:0 0 .6rem;color:var(--story-muted)}
+.storybook-stats {margin:0;display:grid;gap:8px}
+.storybook-stats div {padding-bottom:5px;border-bottom:1px solid #76519a70}
+.storybook-stats dt {color:var(--story-muted);font-size:.82rem}
+.storybook-stats dd {margin:2px 0 0;font-weight:700}
+.storybook-actions {display:flex;gap:8px;padding:0 20px 17px}
+body:has(.storybook-dialog[open]) * {cursor:auto}
+#panel,.raid-card,#red-moon-shop,#red-moon-pause,#variant-dialog {border-color:#76519a}
+.panel-heading,.raid-shop-head,.pause-heading {
+  background:#302039;
+  box-shadow:inset 0 -1px #ae81c733;
+}
+#panel-title,#red-moon-shop h2,#red-moon-pause h2,#variant-heading h2,.raid-wave strong {
+  font-family:var(--story-display);
+  color:var(--story-text);
+}
+.raid-card,.raid-wave {background:#211629ec}
+.raid-health progress {accent-color:#e8b3d0}
+.raid-boss:not([hidden]) {background:#2f1b35f0;border-color:#bd738e}
+.raid-boss progress {accent-color:#d17a94}
+.raid-shop-grid button > i,.raid-card-icon {color:#f6d8e8}
+#red-moon-pause .kuromi-pin {display:block;width:41px;height:41px;margin:0}
+
+/* The supplied character illustrations sit over the existing 3D opening. */
+.welcome-character {
+  position:fixed;
+  left:50%;
+  bottom:clamp(115px,24dvh,220px);
+  width:clamp(130px,31vmin,295px);
+  transform:translateX(-50%);
+  pointer-events:none;
+  isolation:isolate;
+}
+.welcome-character::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:13% -10% -4%;
+  background:radial-gradient(ellipse,#cea1ff50,transparent 72%);
+}
+.welcome-character img {
+  display:block;
+  width:100%;
+  height:auto;
+  filter:drop-shadow(0 7px 12px #39244c69);
+}
+.panel-kuromi {
+  display:block;
+  width:51px;
+  height:51px;
+  margin-inline-start:auto;
+  flex:none;
+  background:url("./assets/kuromi/settings.webp") center/contain no-repeat;
+}
+body:is([data-overlay="inventory"],[data-overlay="decor"],[data-overlay="lights"]) .panel-kuromi {
+  background-image:url("./assets/kuromi/catalog.webp");
+}
+body[data-overlay="cat"] .panel-kuromi {background-image:url("./assets/kuromi/cat.webp")}
+.letter-kuromi {display:block;width:108px;height:88px;object-fit:contain;margin:0 auto .6rem}
+.pause-kuromi {width:39px;height:47px;object-fit:contain}
+.result-kuromi {float:right;width:min(26%,100px);height:auto;margin:0 0 8px 14px}
+@media(max-width:520px) {.panel-kuromi{width:37px;height:37px}}
+
+/* Character accents frame the panel titles and leave controls unobstructed. */
+.panel-buddy,.panel-kuromi {
+  width:clamp(32px,5vw,50px);
+  height:clamp(32px,5vw,50px);
+  flex:none;
+  background-position:center;
+  background-size:contain;
+  background-repeat:no-repeat;
+}
+.panel-buddy {background-image:url("./assets/kuromi/welcome.webp")}
+body[data-overlay="cat"] .panel-buddy {background-image:url("./assets/kuromi/result.webp")}
+.panel-heading,.raid-shop-head,.pause-heading {
+  gap:12px;
+  background:#39273f;
+  border-bottom-color:#c79cc154;
+}
+.panel-heading #panel-title,.pause-heading h2 {flex:1}
+.panel-heading #panel-title {color:#fff0f6}
+.wave-buddy,.shop-buddy {width:33px;height:38px;object-fit:contain}
+.wave-buddy {grid-column:1;grid-row:1}
+.shop-buddy {width:41px;height:42px}
+#panel button,.raid-shop-grid button,#red-moon-pause button {
+  border-radius:12px;
+  transition:background-color .16s ease,border-color .16s ease;
+}
+#panel :is(#resume,button[aria-pressed="true"]),#red-moon-next,#red-moon-resume {
+  background:#edc4dc;
+  color:#302039;
+}
+#panel .panel-footer {background:#2e2035}
+@media(prefers-reduced-motion:reduce) {
+  #panel button,.raid-shop-grid button,#red-moon-pause button {transition:none}
+}

@@ -1,9 +1,10 @@
 import {PlayerMotion} from './movement.mjs';
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {buildHouse, block, expansion, houseWidth, houseDepth, entranceZ} from './house.mjs?v=moon-wardens-1';
-import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily, lightingKinds} from './furniture.mjs?v=lights-1';
+import {catalog, furniture, wallMountHeights, floorTextiles, colorFamilies, itemColorFamily, lightingKinds, redSpiderLily} from './furniture.mjs?v=red-lilies-colors-2';
 import {createCat, purr, enableSound, houseSound, playMusicBox, stopMusicBox, setSoundVolume, setSampleVolumes, footstep, doorSound, doorbellSound, doorKnock, dreamCue} from './cat.mjs?v=eclipse-8';
-import {createRedMoon} from './red-moon.mjs?v=moon-wardens-1';
+import {createRedMoon} from './red-moon.mjs?v=gothic-story-1';
 import {buildCountryside} from './countryside.mjs';
 import {prepareDreamAudio} from './dream-audio.mjs';
 
@@ -308,27 +309,226 @@ graphics.onchange = () => { applyQuality(); resize(); save(); };
 
 const cat = createCat();
 let opening = new THREE.Scene();
-opening.background = new THREE.Color('#cfaba4');
-opening.fog = new THREE.FogExp2('#cfaba4', .095);
-const openingCamera = new THREE.PerspectiveCamera(34, 1, .03, 40);
-const openingCat = createCat();
-openingCat.group.position.set(-.23, .027, .23);
-openingCat.group.rotation.y = .4;
-opening.add(openingCat.group, new THREE.HemisphereLight('#fff3da','#bb8e86',2.2));
-const openingSun = new THREE.DirectionalLight('#ffe1b7',2.4);
-openingSun.position.set(-2,4,3);
-openingSun.castShadow = true;
-opening.add(openingSun);
-const studioFloor = block(40,.12,40,'#cba69b');
-studioFloor.position.y = -.06;
-studioFloor.receiveShadow = true;
-opening.add(studioFloor);
-for (const [kind,x,y,z] of [['rug',0,0,.03],['nightstand',.42,0,-.35],['mushroom',.45,.53,-.35],['books',.3,.53,-.19],['plant',-.64,0,-.47],['teddy',.31,.027,.40]]) {
-  const prop = furniture(kind);
-  prop.position.set(x,y,z);
-  prop.traverse(part => { if (part.isMesh) {part.castShadow = true; part.receiveShadow = true;} });
-  opening.add(prop);
+opening.background=new THREE.Color('#251a35');
+opening.fog=new THREE.FogExp2('#2d2040',.14);
+const openingCamera=new THREE.PerspectiveCamera(34,1,.03,28);
+const openingKey=new THREE.DirectionalLight('#ffe4ed',2.4);
+openingKey.position.set(-2.2,4,3.5);
+openingKey.castShadow=true;
+openingKey.shadow.mapSize.set(1024,1024);
+Object.assign(openingKey.shadow.camera,{left:-1.75,right:1.75,top:1.65,bottom:-1.65,near:.5,far:8});
+openingKey.shadow.normalBias=.013;
+openingKey.shadow.bias=-.0002;
+const openingRim=new THREE.DirectionalLight('#bfb0ff',1.9);
+openingRim.position.set(1.6,2.4,-1.8);
+opening.add(openingKey,openingRim,new THREE.HemisphereLight('#e7c0ff','#6b3e67',1.15));
+
+const stageMaterials=new Map();
+function studioMat(tint,glow=0){
+  const key=tint+':'+glow;
+  if(!stageMaterials.has(key))stageMaterials.set(key,new THREE.MeshStandardMaterial({
+    color:tint,roughness:.84,emissive:tint,emissiveIntensity:glow,
+  }));
+  return stageMaterials.get(key);
 }
+function studioMesh(geo,tint,x,y,z,glow=0,parent=opening){
+  const mesh=new THREE.Mesh(geo,studioMat(tint,glow));
+  mesh.position.set(x,y,z);mesh.castShadow=!glow;mesh.receiveShadow=true;
+  parent.add(mesh);return mesh;
+}
+const studioBox=(w,h,d,tint,x,y,z,parent)=>studioMesh(new THREE.BoxGeometry(w,h,d),tint,x,y,z,0,parent);
+const studioRound=(a,b,h,tint,x,y,z,parent)=>studioMesh(new THREE.CylinderGeometry(a,b,h,24),tint,x,y,z,0,parent);
+function stageSymbol(kind,tint,size,x,y,z,glow=0){
+  const outline=new THREE.Shape();
+  if(kind==='heart'){
+    outline.moveTo(0,-.53);
+    outline.bezierCurveTo(-1,.17,-.45,.7,0,.33);
+    outline.bezierCurveTo(.45,.7,1,.17,0,-.53);
+  } else {
+    for(let i=0;i<10;i++){
+      const a=Math.PI/2+i*Math.PI/5,r=i%2?.22:.51;
+      outline[i===0?'moveTo':'lineTo'](Math.cos(a)*r,Math.sin(a)*r);
+    }
+    outline.closePath();
+  }
+  const mesh=studioMesh(new THREE.ExtrudeGeometry(outline,{depth:.07,bevelEnabled:false}),tint,x,y,z,glow);
+  mesh.scale.setScalar(size);return mesh;
+}
+studioBox(30,.12,30,'#342645',0,-.06,0);
+studioBox(5,2.95,.125,'#493456',0,1.47,-1.12);
+studioBox(5,.075,.14,'#86668d',0,.07,-1.045);
+for(const x of [-1.85,-1.23,-.62,0,.62,1.23,1.85]){
+  studioBox(.021,2.7,.032,'#664b72',x,1.5,-1.046);
+}
+const carpet=studioRound(1.20,1.20,.018,'#6b4c82',0,.012,.035);
+carpet.scale.z=.76;
+const carpetTop=studioRound(1.14,1.14,.012,'#a56c9f',0,.023,.035);
+carpetTop.scale.z=.76;
+
+// Shared radial contact shading, kept on the floor so it costs no extra shadow pass.
+const contactPixels=new Uint8Array(32*32*4);
+for(let i=0;i<1024;i++){
+  const x=(i%32+.5)/16-1,z=(Math.floor(i/32)+.5)/16-1;
+  contactPixels[i*4+3]=Math.round(190*Math.max(0,1-x*x-z*z)**3);
+}
+const contactTexture=new THREE.DataTexture(contactPixels,32,32);
+contactTexture.needsUpdate=true;
+contactTexture.magFilter=THREE.LinearFilter;
+const contactMaterial=new THREE.MeshBasicMaterial({map:contactTexture,color:'#211327',transparent:true,depthWrite:false,opacity:.48});
+const contactPlane=new THREE.PlaneGeometry(1,1);
+for(const [x,y,z,w,d] of [[0,.031,.17,.99,.78],[-.96,.005,-.35,1.14,.69],[1.05,.006,-.18,.38,.33]]){
+  const shade=new THREE.Mesh(contactPlane,contactMaterial);
+  shade.rotation.x=-Math.PI/2;shade.position.set(x,y,z);shade.scale.set(w,d,1);
+  opening.add(shade);
+}
+
+const chair=new THREE.Group();
+chair.position.set(0,.032,.15);chair.rotation.y=.13;
+opening.add(chair);
+const chairOval=(tint,x,y,z,w,h,d)=>{
+  const mesh=studioMesh(new THREE.SphereGeometry(1,32,20),tint,x,y,z,0,chair);
+  mesh.scale.set(w,h,d);return mesh;
+};
+for(const x of [-.24,.24])for(const z of [-.17,.18]){
+  const leg=studioBox(.067,.26,.066,'#262034',x,.135,z,chair);
+  leg.rotation.z=x*.40;
+}
+chairOval('#2d183d',0,.69,-.222,.37,.44,.107);
+chairOval('#9d6aa9',0,.68,-.151,.316,.386,.085);
+chairOval('#643f76',0,.315,.024,.365,.093,.296);
+chairOval('#c38ab9',0,.369,.050,.322,.060,.256);
+for(const side of [-1,1]){
+  chairOval('#412957',side*.33,.46,.033,.062,.077,.26);
+  studioBox(.053,.17,.054,'#60416d',side*.33,.366,.171,chair);
+  chairOval('#e5b3d8',side*.33,.505,.035,.044,.034,.219);
+}
+
+const brass=new THREE.MeshStandardMaterial({color:'#b787a0',roughness:.31,metalness:.58});
+function stageTrim(points,radius,parent=opening,material=brass){
+  const curve=new THREE.CatmullRomCurve3(points.map(([x,y,z])=>new THREE.Vector3(x,y,z)));
+  const trim=new THREE.Mesh(new THREE.TubeGeometry(curve,36,radius,5,false),material);
+  parent.add(trim);return trim;
+}
+const rounded=(w,h,d,tint,x,y,z,radius=.027)=>studioMesh(
+  new RoundedBoxGeometry(w,h,d,3,radius),tint,x,y,z);
+const upholstery=studioMat('#d198bc');
+stageTrim(Array.from({length:32},(_,i)=>{
+  const a=2*Math.PI*i/31;
+  return [.305*Math.cos(a),.68+.366*Math.sin(a),-.104];
+}),.008,chair,upholstery);
+for(const x of [-.13,0,.13])for(const y of [.59,.73,.87]){
+  const distance=(x/.316)**2+((y-.68)/.386)**2;
+  const tuft=studioMesh(new THREE.SphereGeometry(.013,12,8),'#664173',x,y,-.15+.085*Math.sqrt(1-distance),0,chair);
+  tuft.scale.z=.40;
+}
+stageTrim(Array.from({length:29},(_,i)=>{
+  const a=2*Math.PI*i/28;
+  return [.324*Math.cos(a),.375,.05+.251*Math.sin(a)];
+}),.008,chair,upholstery);
+
+// Two open shelves, a cabinet, a moon window and potted plants frame the chair.
+rounded(.81,.47,.39,'#4f365e',-.96,.242,-.36);
+rounded(.87,.055,.45,'#a77fab',-.96,.495,-.36);
+for(const y of [.165,.332]){
+  rounded(.70,.123,.046,'#734b82',-.96,y,-.145);
+  stageTrim([[-1.021,y+.012,-.115],[-1.008,y-.014,-.084],[-.96,y-.022,-.077],[-.912,y-.014,-.084],[-.899,y+.012,-.115]],.009);
+  for(const x of [-1.02,-.90]) studioMesh(new THREE.SphereGeometry(.013,12,8),'#f0b2d0',x,y+.011,-.118);
+}
+rounded(.77,.055,.26,'#9874a2',.87,.76,-.89);
+rounded(.72,.05,.24,'#9874a2',.87,1.15,-.9);
+for(const x of [.58,1.16])for(const y of [.66,1.05]){
+  studioBox(.045,.15,.09,'#3b284a',x,y,-.97);
+}
+for(const [i,tint] of ['#b686b3','#543665','#c59dd4','#795286'].entries()){
+  const book=studioBox(.07,.13+i*.016,.13,tint,.60+i*.084, .85+i*.008,-.9);
+  if(i===3)book.rotation.z=-.18;
+}
+const windowFrame=studioMesh(new THREE.TorusGeometry(.247,.026,8,44),'#a27aa7',-.75,1.10,-1.006);
+windowFrame.scale.y=1.20;
+const windowGlass=studioMesh(new THREE.CircleGeometry(.238,44),'#9988d0',-.75,1.10,-1.009,.30);
+windowGlass.scale.y=1.20;
+studioBox(.014,.529,.024,'#6c4c7d',-.75,1.10,-.987);
+studioBox(.47,.014,.024,'#6c4c7d',-.75,1.10,-.987);
+const moon=studioMesh(new THREE.CircleGeometry(.069,24),'#f4d7ff',-.82,1.187,-.984,.42);
+moon.castShadow=false;
+for(const [x,y,z,scale,tint] of [[-1.12,.526,-.415,.73,'#503354'],[1.14,.027,-.11,1.32,'#2e203a'],
+  [1.115,.79,-.94,.43,'#864767']]){
+  const lily=redSpiderLily(tint);
+  lily.position.set(x,y,z);lily.scale.setScalar(scale);
+  opening.add(lily);
+}
+
+const bowCenter=studioMesh(new THREE.SphereGeometry(.055,12,8),'#e8a6ce',.80,1.23,-.88);
+for(const side of [-1,1]){
+  const ribbon=studioMesh(new THREE.SphereGeometry(1,12,8),'#b978ac',.80+side*.072,1.23,-.89);
+  ribbon.scale.set(.084,.045,.037);ribbon.rotation.z=side*.28;
+  const tail=studioBox(.034,.089,.016,'#c88ebc',.80+side*.030,1.171,-.876);
+  tail.rotation.z=side*.38;
+}
+stageSymbol('star','#edc8ef',.15,1.03,1.40,-.99,.18);
+stageSymbol('heart','#e5a3cd',.15,-.42,1.47,-.99);
+stageSymbol('star','#f5cde8',.105,-1.06,.61,-.322);
+const lampShade=studioMesh(new THREE.CylinderGeometry(.082,.137,.128,18),'#f0b9dc',-.72,.837,-.42,.26);
+studioRound(.023,.027,.271,'#936f9a',-.72,.645,-.42);
+studioRound(.10,.11,.026,'#694872',-.72,.53,-.42);
+
+const stageParticles=[];
+for(let i=0;i<9;i++){
+  const x=(i%5-2)*.53+Math.sin(i*6)*.16;
+  const y=.58+((i*3)%8)*.112;
+  const z=-.73+(i%3)*.27;
+  const mesh=stageSymbol(i%3===0?'heart':'star',i%3===0?'#f6a3c9':'#cfb4f2',i%3===0?.058:.046,x,y,z,.53);
+  stageParticles.push({mesh,x,y,z,size:mesh.scale.x,phase:i*2.31});
+}
+
+const openingOrnament=new THREE.Group();
+openingOrnament.position.set(0,.446,.23);
+opening.add(openingOrnament);
+function animateOpening(timestamp){
+  const t=reducedMotion?0:timestamp*.001;
+  // Move the complete plush just like a real stuffed toy. Everything keeps its shape.
+  openingOrnament.position.y=.446+(1-Math.cos(t*2.08))*.003;
+  openingOrnament.rotation.set(0,.16+Math.sin(t*.84)*.10,Math.sin(t*.72)*.026);
+  for(const {mesh,x,y,z,size,phase} of stageParticles){
+    mesh.position.set(x+Math.sin(t*.49+phase)*.045,y+Math.sin(t*.65+phase)*.060,z);
+    mesh.rotation.y=Math.sin(t*.63+phase)*.43;
+    mesh.scale.setScalar(size*(.90+.12*Math.sin(t*1.35+phase)));
+  }
+  lampShade.material.emissiveIntensity=.26+Math.sin(t*.93)*.024;
+  bowCenter.rotation.z=Math.sin(t*.84)*.06;
+}
+async function loadOpeningPlush(){
+  const [{FBXLoader},texture]=await Promise.all([
+    import('three/addons/loaders/FBXLoader.js'),
+    new THREE.TextureLoader().loadAsync(new URL('./assets/kuromi/plush.webp',import.meta.url).href),
+  ]);
+  try {
+    const plush=await new FBXLoader().loadAsync(new URL('./assets/kuromi/plush.fbx',import.meta.url).href);
+    const bounds=new THREE.Box3().setFromObject(plush);
+    const span=bounds.getSize(new THREE.Vector3());
+    const center=bounds.getCenter(new THREE.Vector3());
+    if(!opening || !Number.isFinite(span.y) || span.y<=0){
+      plush.traverse(part=>{if(part.isMesh){part.geometry.dispose();for(const m of [].concat(part.material))m.dispose();}});
+      texture.dispose();
+      return;
+    }
+    texture.colorSpace=THREE.SRGBColorSpace;
+    const scale=.74/span.y;
+    plush.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+    plush.scale.setScalar(scale);
+    const fur=new THREE.MeshStandardMaterial({map:texture,roughness:.86});
+    plush.traverse(part=>{
+      if(!part.isMesh) return;
+      for(const m of [].concat(part.material))m.dispose();
+      part.material=fur;part.castShadow=true;part.receiveShadow=true;
+    });
+    openingOrnament.add(plush);
+  } catch(error){
+    texture.dispose();
+    throw error;
+  }
+}
+loadOpeningPlush().catch(error=>console.warn('Kuromi modeli yüklenemedi.',error));
 let catArrived = true;
 cat.group.position.fromArray(Array.isArray(saved.cat) ? savedPosition(saved.cat) : [1.65,0,entranceZ+1]);
 scene.add(cat.group);
@@ -441,7 +641,7 @@ function startDream() {
       if (open && document.pointerLockElement===canvas) document.exitPointerLock();
       if (!open && document.pointerLockElement!==canvas && !mobile) resume();
     },
-    onWake:({score,waves})=>{
+    onWake:({score,waves,defeated})=>{
       raid.dispose();
       raid=null;
       exterior.leaveNight();
@@ -455,7 +655,12 @@ function startDream() {
       lastMousePoint=null;
       document.body.classList.remove('red-moon','red-moon-shop','red-moon-paused');
       message(`Oh, rüyaymış! · ${waves} tamamlanan dalga · ${score} hayvan büyüden kurtuldu`);
-      if (document.pointerLockElement!==canvas && !mobile) resume();
+      if (defeated) {
+        pause();
+        $('#result-waves').textContent=String(waves);
+        $('#result-score').textContent=String(score);
+        $('#dream-result').showModal();
+      } else if (document.pointerLockElement!==canvas && !mobile) resume();
     },
   });
   $('#red-moon-music').textContent='Müziği durdur';
@@ -2004,9 +2209,16 @@ document.addEventListener('pointerlockchange', () => {
   }
 });
 document.addEventListener('pointerlockerror', mouseLockFailed);
+const dreamResult=$('#dream-result');
+dreamResult.addEventListener('cancel',event=>event.preventDefault());
+$('#result-resume').onclick=()=>{
+  dreamResult.close();
+  resume();
+};
 $('#start').onclick = () => {
+  if (!opening) return;
   opening.traverse(part => {
-    if (part.isMesh) { part.geometry.dispose(); part.material.dispose(); }
+    if (part.isMesh) { part.geometry.dispose(); part.material.map?.dispose(); part.material.dispose(); }
     if (part.isLight) part.dispose();
   });
   opening = null;
@@ -2161,7 +2373,12 @@ $('#remove-photo').onclick=() => {
   photoRequest++;
   if (editingFrame?.userData.photo) changePhoto(editingFrame,undefined);
 };
+const catalogQueries=new Map();
 function openOverlay(next) {
+  const catalogs=['inventory','decor','lights'];
+  const search=$('#item-search');
+  if(catalogs.includes(overlay)) catalogQueries.set(overlay,search.value);
+  if(catalogs.includes(next)) search.value=catalogQueries.get(next)??'';
   overlay=next;
   document.body.dataset.overlay=next;
   $('#panel-title').textContent = {inventory:'Envanter',decor:'Dekor',lights:'Işık kataloğu',paint:'Boya',settings:'Ayarlar',photo:'Fotoğraf çerçevesi',cat:'Kediyle vakit geçir'}[next];
@@ -2262,7 +2479,7 @@ $('#lamp-strength').onchange = event => {
   if (strength!==undefined) event.target.value=Math.round(strength*100);
 };
 document.addEventListener('keydown', event => {
-  if (variantDialog.open) return;
+  if (variantDialog.open || dreamResult.open) return;
   if (!document.body.classList.contains('started')) return;
   if (raid) {
     if (event.code==='Escape' && !event.repeat) {
@@ -2301,6 +2518,17 @@ document.addEventListener('keydown', event => {
     if (playing || overlay!=='settings') openSettings();
     else { document.activeElement?.blur(); resume(); }
     return;
+  }
+  if (!playing && ['inventory','decor','lights'].includes(overlay)) {
+    const search=$('#item-search');
+    if ((event.ctrlKey || event.metaKey) && event.code==='KeyF') {
+      event.preventDefault();search.focus();search.select();return;
+    }
+    if (event.target===search && event.code==='ArrowDown') {
+      event.preventDefault();
+      $('#catalog-grid button')?.focus();
+      return;
+    }
   }
   if (event.target === $('#item-search')) return;
   if (playing && event.code === 'KeyZ' && !event.repeat) { undo(); return; }
@@ -2378,8 +2606,8 @@ function resize() {
     raid.camera.updateProjectionMatrix();
   }
   openingCamera.aspect = camera.aspect;
-  openingCamera.position.set(1.35, 1.06, 2.10).multiplyScalar(Math.max(1, .92 / camera.aspect));
-  openingCamera.lookAt(0,.34,0);
+  openingCamera.position.set(.58, 1.33, 3.20).multiplyScalar(Math.max(1, .65 / camera.aspect));
+  openingCamera.lookAt(0,.64,0);
   openingCamera.updateProjectionMatrix();
 }
 let nextFocusUpdate = 0;
@@ -2464,7 +2692,7 @@ renderer.setAnimationLoop(timestamp => {
       catArrived ? (carryingCat ? 'Kedi kucağında' : 'Kedi evde') : '';
   if ($('#status').textContent !== status) $('#status').textContent = status;
   if (opening) {
-    openingCat.animate(dt,timestamp / 1000,false,false,false);
+    animateOpening(timestamp);
     renderer.render(opening,openingCamera);
   } else renderer.render(scene, camera);
 });

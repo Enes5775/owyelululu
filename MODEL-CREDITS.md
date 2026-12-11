@@ -16,3 +16,7 @@
 - [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 Kırmızı Ay hayvanları — Shiba Inu, Husky, Fox, Deer ve Alpaca. Quaternius, CC0. https://quaternius.com/packs/ultimateanimatedanimals.html · GLB: https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb/animals_pack
+
+## Arayüz fotoğrafı
+
+[Kuromi mascot signing](https://commons.wikimedia.org/wiki/File:Kuromi_mascot_signing.jpg) — mono, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Arayüz için küçültüldü ve WebP biçimine dönüştürüldü.

@@ -4,7 +4,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {block, houseWidth, houseDepth, entranceZ} from './house.mjs?v=moon-wardens-1';
 
 import {createDreamAudio} from './dream-audio.mjs';
-import {weapons as gear,catalog,products,price,waveCount,waveTheme,enemyKind,bossForWave,bounty,waveBonus} from './raid-campaign.mjs';
+import {weapons as gear,catalog,products,price,waveCount,waveTheme,enemyKind,bossForWave,bounty,waveBonus,ammoDropChance} from './raid-campaign.mjs?v=lilac-night-3';
 
 const waveBreak = 25;
 const within = (value,min,max) => Math.max(min,Math.min(value,max));
@@ -21,7 +21,7 @@ function sampleMotion(frames,progress) {
 
 const zombieTypes = {
   leaper:{hp:8,speed:1.68,damage:10,color:'#86a99b',size:.93},
-  warden:{hp:48,speed:.66,damage:21,color:'#7d669c',size:1.51},
+  warden:{hp:48,speed:.75,damage:24,color:'#7d669c',size:1.51},
   walker:{hp:5,speed:1.04,damage:7,color:'#687388',size:1},
   runner:{hp:4,speed:2.12,damage:8,color:'#be815d',size:.88},
   tank:{hp:14,speed:.72,damage:17,color:'#776194',size:1.22},
@@ -299,7 +299,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     for(const station of Object.values(stations)) if(station.visible && Math.hypot(camera.position.x-station.position.x,camera.position.z-station.position.z)<1.85) return station;
     return null;
   }
-  let wave=0, health=100, ammo=gear.pulse.magazine, reserve=45, credits=0, trapCount=0, score=0;
+  let wave=0, health=100, ammo=gear.pulse.magazine, reserve=24, credits=0, trapCount=0, score=0;
   let weapon='pulse', shield=0, snackCount=0,  fenceReinforced=false;
   let breakLeft=0, remaining=0, spawnDelay=0, clock=0, nextShot=0, nextHurt=0;
   let jump=0, wasJump=false, closed=false, paused=false, hitUntil=0;
@@ -497,7 +497,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     group.position.set(first ? -1.55 : axis==='x' ? line+out*depth : at,0,
       first ? entranceZ : axis==='x' ? at : line+out*depth);
     group.rotation.y=Math.PI/2;
-    const entry={...recycled,group,legs,arms,proxy,crossed:false,stagger:0,slowUntil:0,waypoint:null,pose:null,animation:null,indoorRoute:null,hp:(first?4:stats.hp)+(type==='tank' ? Math.min(3,Math.floor((wave-3)/4)) : 0),first,stats,type};
+    const entry={...recycled,group,legs,arms,proxy,crossed:false,stagger:0,slowUntil:0,waypoint:null,pose:null,animation:null,indoorRoute:null,hp:first ? 4 : stats.hp+Math.min(5,Math.floor(wave/4))+(type==='tank' ? Math.min(4,Math.floor(wave/4)) : 0),first,stats,type};
     entry.poolKey=poolKey;
     entry.boss=boss;
     if(boss){
@@ -519,15 +519,15 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     credits+=reward;
     tell('+'+reward+' jeton',.95);
     score++;
-    if(!enemy.first && wave>1 && score%9===0) {
+    if(!enemy.first && wave>1 && score%12===0) {
       const buff=['double','one','infinite','clear'][Math.floor(Math.random()*4)];
       const token=powerPool.pop()??new THREE.Mesh(new THREE.OctahedronGeometry(.15),new THREE.MeshBasicMaterial({color:'#ebaaec'}));
       token.position.copy(enemy.group.position);scene.add(token);
       drops.push({mesh:token,born:clock,y:.6,buff,rounds:0});
     }
     const lowAmmo=ammo+reserve<gear[weapon].magazine;
-    if (!lowAmmo && !enemy.first && Math.random()>(enemy.type==='tank' ? 1 : .68)) return;
-    const rounds=3+Math.floor(Math.random()*5)+(enemy.type==='tank' ? 4 : 0)+(lowAmmo ? 2 : 0);
+    if (!enemy.first && Math.random()>=ammoDropChance(enemy.type,lowAmmo)) return;
+    const rounds=3+Math.floor(Math.random()*4)+(enemy.type==='tank' ? 2 : 0)+(lowAmmo ? 2 : 0);
     const drop=dropPool.pop()??new THREE.Group();
     if(!drop.children.length){
     shape(drop,dropMaterial,.083,.19,.052,-.016,.09,0).rotation.z=-.18;
@@ -542,7 +542,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
   function startShop() {
     stage='shop';
     breakLeft=waveBreak;
-    const bonus=waveBonus(wave)+(waveDamage===0 ? 2 : 0);
+    const bonus=waveBonus(wave)+(waveDamage===0 ? 1 : 0);
     credits+=bonus;
     tell('Dalga tamamlandı · +'+bonus+' jeton'+(waveTheme(wave+1)?' · Sırada '+waveTheme(wave+1):''),5);
     setShop(true);
@@ -554,9 +554,9 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     remaining=waveCount(wave);
     waveDamage=0;
     if(wave===4) loadWeapon('burst');
-    if(wave%4===0) callSupply(24);
+    if(wave%4===0) callSupply(18);
     spawnDelay=wave===1 ? 2.1 : 1.1;
-    tell('Dalga '+wave+' · '+(waveTheme(wave)||'Hasarsız bitir: +2 jeton'));
+    tell('Dalga '+wave+' · '+(waveTheme(wave)||'Hasarsız bitir: +1 jeton'));
     setShop(false);
   }
   function shoot() {
@@ -579,7 +579,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
       if(!closed && !paused && volume()>0) cue('shot');
     });
     poseWeapon();
-    damageAim(clock<buffs.one ? 1000 : gear[weapon].damage+(levels.power||0),25);
+    damageAim(gear[weapon].damage+(levels.power||0),25);
   }
   function punch(){
     if(paused || !['duel','wave'].includes(stage) || clock<punchAt+.46) return;
@@ -611,7 +611,9 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
       hitUntil=clock+.14;
       enemy.stagger=clock+(damage>3?.32:.19);
       mix.cue('bop',enemy.group.position,enemy.type);
-      if ((enemy.hp-=damage)<=0) defeat(enemy);
+      const boosted=!melee && clock<buffs.one;
+      const impact=boosted ? (enemy.boss ? damage*2 : enemy.hp) : damage;
+      if ((enemy.hp-=impact)<=0) defeat(enemy);
     }
   }
   function trigger(held) {
@@ -624,7 +626,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     if(station) return useStation(station);
     if(stage==='wave' && fenceHealth<100 && fenceDistance(camera.position.x,camera.position.z)<1.2){
       if(clock-lastRepair>1.5/(1+(levels.repair||0)*.35)){
-        lastRepair=clock;fenceHealth=Math.min(100,fenceHealth+12);credits++;tell('Çit onarıldı · +1 jeton');
+        lastRepair=clock;fenceHealth=Math.min(100,fenceHealth+12);tell('Çit onarıldı');
       }
       return;
     }
@@ -773,7 +775,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
       if(enemy.boss){
         const b=enemy.boss;
         if(clock>=enemy.nextRush && Math.hypot(x-group.position.x,z-group.position.z)<8){
-          enemy.rushStart=clock+b.windup;enemy.nextRush=enemy.rushStart+b.rush+5;
+          enemy.rushStart=clock+b.windup;enemy.nextRush=enemy.rushStart+b.rush+4.4;
           mix.cue('warning',group.position);
         }
         if(clock>=enemy.rushStart-b.windup && clock<enemy.rushStart) bossPace=0;
@@ -835,7 +837,7 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
         nextHurt=clock+(wave<=2 ? 1.15 : .82);
         cue('hit');
         if (health===0) {
-          if(!charmReady){wake();return;}
+          if(!charmReady){wake(true);return;}
           charmReady=false;health=30;nextHurt=clock+2;
           cue('pickup');tell('Ay muskası açıldı · 30 can',3);
         }
@@ -873,8 +875,21 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     setText(creditsLabel,credits+' jeton');
     setText(itemsLabel,`${trapCount} kapan · ${decoys} yem · ${snackCount} atıştırmalık`+(charmReady?' · ☾ Muska':''));
     const station=nearStation();
-    setText(controls,station ? stationHints[station.userData.id] : stage==='supply' ? 'Sundurma önündeki ışıklı sandık · E ile al' : stage==='duel' ? 'Sol tık · Yumruk' : stage==='door' ? 'E kapıyı aç · Esc duraklat' :
-      'Sol tık / X ateş · R doldur · Shift koş · Space zıpla · B yumruk · F kapan · G yem · V atıştırmalık');
+    let prompt;
+    if (station) prompt=stationHints[station.userData.id];
+    else if (stage==='door') prompt='Giriş kapısına yaklaş · E ile aç';
+    else if (stage==='duel') prompt='Yakında sol tık · Yumruk';
+    else if (stage==='supply') prompt='Sundurmadaki ikmal sandığını E ile aç';
+    else if (stage==='wave'){
+      const actions=[];
+      if (fenceHealth<100 && fenceDistance(camera.position.x,camera.position.z)<1.2) actions.push('E · Çiti onar');
+      if (health<healthMax && snackCount) actions.push('V · Can yenile');
+      if (trapCount) actions.push('F · Kapan');
+      if (decoys) actions.push('G · Yem');
+      if (!actions.length) actions.push(!ammo && !reserve ? 'B · Yakın saldırı' : 'Sol tık · Ateş', ammo<gear[weapon].magazine && reserve ? 'R · Doldur' : 'Shift · Koş');
+      prompt=actions.slice(0,3).join('     ');
+    }
+    setText(controls,prompt??'');
     hud.dataset.hit=String(clock<hitUntil);
     if (stage==='shop') {
       setText(shopOutput,`${Math.ceil(breakLeft)} sn · ${credits} jeton`);
@@ -977,10 +992,10 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
       }
       if (stage==='wave') {
         spawnDelay-=dt;
-        if (remaining && spawnDelay<=0 && enemies.length<Math.min(2+wave,10)) {
+        if (remaining && spawnDelay<=0 && enemies.length<Math.min(2+wave,12)) {
           spawn();
           remaining--;
-          spawnDelay=Math.max(.65,2.5-wave*.28);
+          spawnDelay=Math.max(.56,2.45-wave*.31);
         }
         if (!remaining && !enemies.length) startShop();
       }
@@ -994,7 +1009,12 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
       if(age>60){scene.remove(drop);(drops[i].buff?powerPool:dropPool).push(drop);drops.splice(i,1);continue;}
       if (Math.hypot(camera.position.x-drop.position.x,camera.position.z-drop.position.z)<.65) {
         const {buff,rounds}=drops[i];
-        if(buff==='clear'){ for(const foe of [...enemies]) defeat(foe); tell('Ay parlaması'); }
+        if(buff==='clear'){
+          for(const foe of [...enemies]){
+            if(!foe.boss || (foe.hp-=Math.ceil(foe.boss.hp*.20))<=0) defeat(foe);
+          }
+          tell('Ay parlaması');
+        }
         else if(buff){buffs[buff]=clock+9;tell(({double:'Çift jeton',one:'Tek vuruş',infinite:'Sınırsız mermi'})[buff]+' · 9 sn');}
         else{reserve+=rounds;tell('+'+rounds+' yedek mermi',1.2);}
         scene.remove(drop);(buff?powerPool:dropPool).push(drop);
@@ -1015,8 +1035,8 @@ export function createRedMoon({aspect,hud,shop,cue,onShop,onWake,volume,home,kno
     poseWeapon();
     renderHud();
   }
-  function wake() {
-    onWake({score,waves:stage==='shop' ? wave : Math.max(0,wave-1)});
+  function wake(defeated=false) {
+    onWake({score,defeated,waves:stage==='shop' ? wave : Math.max(0,wave-1)});
   }
   function setPaused(value) {
     paused=value;
